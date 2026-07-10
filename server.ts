@@ -16,6 +16,21 @@ async function startServer() {
     res.json({ ok: true, service: "BuildFlow AI", mode: "server" });
   });
 
+  // GET /api/generate Route (Diagnostics)
+  app.get("/api/generate", (req, res) => {
+    let modelName = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+    if (modelName === "gemini-3.5-flash") {
+      modelName = "gemini-2.5-flash";
+    }
+    res.json({
+      ok: true,
+      route: "/api/generate",
+      mode: "server",
+      hasGeminiKey: Boolean(process.env.GEMINI_API_KEY),
+      model: modelName
+    });
+  });
+
   // 1. POST /api/generate Route
   app.post("/api/generate", async (req, res) => {
     try {

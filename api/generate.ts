@@ -1,5 +1,266 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 
+// -------------------------------------------------------------
+// SELF-CONTAINED PROMPT ENGINE HELPERS (No relative src imports to avoid Vercel Function runtime failures)
+// -------------------------------------------------------------
+
+export const STATIC_CAMERA_PREFIX = "Static camera fixed in one position recording a realistic construction timelapse.";
+
+export const FRAMING_LOCK_SENTENCE = "Keep the exact same wide framing, camera height, lens perspective, and building orientation from the start frame to the end frame. Do not zoom in, do not crop closer, do not switch to a close-up, do not change camera angle, and do not introduce camera movement. Do not use crossfade, ghosting, double exposure, transparent overlay effects, or blended frame artifacts.";
+
+export const SOUND_RULES_SENTENCE = "No music. No narration. No subtitle. No cartoon sound. No exaggerated cinematic effects. Audio should sound like a real construction site recording.";
+
+export interface KeyframeOutput {
+  sceneNumber: number;
+  progressPercent: number;
+  title: string;
+  description: string;
+  textToImagePrompt: string;
+}
+
+export interface TransitionOutput {
+  videoNumber: number;
+  startSceneNumber: number;
+  endSceneNumber: number;
+  title: string;
+  imageToVideoPrompt: string;
+  soundEffectsPrompt: string;
+}
+
+export interface BuildFlowOutput {
+  projectTitle: string;
+  keyframes: KeyframeOutput[];
+  transitions: TransitionOutput[];
+  klingSettings: string;
+  youtubeShortsTitle: string;
+  youtubeShortsDescription: string;
+  facebookProCaption: string;
+  formattedOutput: string;
+}
+
+export interface BuildFlowInput {
+  projectTopic: string;
+  aiPlatform: string;
+  cameraPOV: string;
+  visualStyle: string;
+  environment: string;
+  lightingPreset: string;
+  specialFeature?: string;
+  captionLanguage: 'English' | 'Indonesian' | 'Bilingual';
+}
+
+export const defaultScenePlan = [
+  {
+    stage: "Site Preparation & Foundation Groundwork",
+    focus: "Clear desert/terrain, surveyor marks, active workers leveling ground with compact construction machines."
+  },
+  {
+    stage: "Concrete Foundation Pour & Curing",
+    focus: "Concrete trucks pouring active mix, steel rebar grid panels layout, workers leveling slab."
+  },
+  {
+    stage: "Primary Structural Framework",
+    focus: "Timber studs or vertical steel frames rising, skeletal wall studs and trusses erected by workers."
+  },
+  {
+    stage: "Enclosure, Facade & Roofing",
+    focus: "Cedar wall panels installed, windows and glass doors fitted, roof tiles and trusses completed."
+  },
+  {
+    stage: "Finishing Touches, Paint & Landscaping",
+    focus: "Charcoal exterior paint coatings, landscaping turf rolled out, glowing warm LED light fixtures."
+  }
+];
+
+export function cleanForbiddenWords(text: string): string {
+  if (!text) return "";
+
+  const replacements: { pattern: RegExp; replacement: string }[] = [
+    { pattern: /\bsame\s+scene\b/gi, replacement: "locked-off matched scene" },
+    { pattern: /\bsame\b/gi, replacement: "locked-off matched" },
+    { pattern: /\bcontinuous\b/gi, replacement: "unbroken sequential" },
+    { pattern: /\bcontinued\b/gi, replacement: "carried forward sequentially" },
+    { pattern: /\bcontinue\b/gi, replacement: "proceed forward" },
+    { pattern: /\bsimilar\s+scene\b/gi, replacement: "locked camera angle placement" },
+    { pattern: /\bidentical\s+scene\b/gi, replacement: "locked camera perspective matching" },
+    { pattern: /\bmorphing\b/gi, replacement: "rising in stable steps" },
+    { pattern: /\bmorph\b/gi, replacement: "rise in stable steps" },
+    { pattern: /\bmaterialize\b/gi, replacement: "assemble step-by-step" },
+    { pattern: /\bmagically\b/gi, replacement: "realistically in speed-ramped timelapse fashion" },
+    { pattern: /\binstantly\b/gi, replacement: "gradually over time" },
+    { pattern: /\binstant\b/gi, replacement: "gradual step-by-step" },
+    { pattern: /\bbuilding\s+itself\b/gi, replacement: "workers assembling the building" },
+    { pattern: /\btransforms\s+by\s+itself\b/gi, replacement: "is physically assembled by workers step-by-step" },
+    { pattern: /\bsmooth\s+magical\s+transformation\b/gi, replacement: "realistic step-by-step assembly" },
+    { pattern: /\bunrealistic\s+self-building\s+structure\b/gi, replacement: "realistic architectural construction" }
+  ];
+
+  let cleaned = text;
+  for (const item of replacements) {
+    cleaned = cleaned.replace(item.pattern, item.replacement);
+  }
+  return cleaned;
+}
+
+export function limitToMaxChars(text: string, max: number = 100): string {
+  if (!text) return "";
+  const cleaned = text.trim();
+  if (cleaned.length <= max) return cleaned;
+  
+  const truncated = cleaned.slice(0, max - 3);
+  const lastSpace = truncated.lastIndexOf(" ");
+  if (lastSpace > max * 0.7) {
+    return truncated.slice(0, lastSpace).trim() + "...";
+  }
+  return truncated.trim() + "...";
+}
+
+export function makeSoundPromptCompliant(text: string): string {
+  if (!text) return "";
+  const compliantSuffix = "No music. No narration. No subtitle. No cartoon sound. No exaggerated cinematic effects. Audio should sound like a real construction site recording.";
+  
+  let cleaned = text;
+  const partsToRemove = [
+    "No music. No narration. No subtitle. No cartoon sound. No exaggerated cinematic effects. Audio should sound like a real construction site recording.",
+    "No music. No narration. No subtitle. No cartoon sound.",
+    "No music. No narration. No subtitle. No cartoon sound",
+    "No music.",
+    "No music",
+    "No narration.",
+    "No subtitle.",
+    "No cartoon sound.",
+    "No exaggerated cinematic effects.",
+    "Audio should sound like a real construction site recording."
+  ];
+
+  for (const part of partsToRemove) {
+    cleaned = cleaned.replace(part, "");
+  }
+
+  cleaned = cleaned.replace(/\s+/g, ' ').trim();
+  if (cleaned.endsWith(".") || cleaned.endsWith(",") || cleaned.endsWith(";")) {
+    cleaned = cleaned.slice(0, -1);
+  }
+  cleaned = cleaned.trim();
+
+  if (cleaned.length > 0) {
+    return `${cleaned}. ${compliantSuffix}`;
+  }
+  return compliantSuffix;
+}
+
+export function enforceTransitionPromptCompliance(prompt: string): string {
+  let cleanPrompt = prompt || "";
+
+  if (!cleanPrompt.startsWith(STATIC_CAMERA_PREFIX)) {
+    cleanPrompt = `${STATIC_CAMERA_PREFIX} ${cleanPrompt}`;
+  }
+
+  if (!cleanPrompt.includes(FRAMING_LOCK_SENTENCE)) {
+    cleanPrompt = cleanPrompt.replace(
+      STATIC_CAMERA_PREFIX,
+      `${STATIC_CAMERA_PREFIX} ${FRAMING_LOCK_SENTENCE}`
+    );
+  }
+
+  return cleanForbiddenWords(cleanPrompt);
+}
+
+export function formatBuildFlowOutput(output: Omit<BuildFlowOutput, "formattedOutput">): string {
+  let md = `# ${output.projectTitle.toUpperCase()}\n\n`;
+
+  md += `## 1. TEXT TO IMAGE KEYFRAMES\n\n`;
+  output.keyframes.forEach(kf => {
+    md += `Scene ${kf.sceneNumber} — ${kf.progressPercent}% Progress\n\n`;
+    md += `\`\`\`text\n${kf.textToImagePrompt}\n\`\`\`\n\n`;
+  });
+
+  md += `## 2. IMAGE TO VIDEO TRANSITION PROMPTS\n\n`;
+  output.transitions.forEach(t => {
+    md += `Video ${t.videoNumber} — Scene ${t.startSceneNumber} Start Frame → Scene ${t.endSceneNumber} End Frame\n\n`;
+    md += `\`\`\`text\n${t.imageToVideoPrompt}\n\`\`\`\n\n`;
+  });
+
+  md += `## 3. REALISTIC SOUND EFFECTS TRANSITION PROMPTS\n\n`;
+  output.transitions.forEach(t => {
+    md += `Sound Video ${t.videoNumber} — Scene ${t.startSceneNumber} → Scene ${t.endSceneNumber}\n\n`;
+    md += `\`\`\`text\n${t.soundEffectsPrompt}\n\`\`\`\n\n`;
+  });
+
+  md += `## 4. KLING AI SETTINGS\n\n`;
+  md += `\`\`\`text\n${output.klingSettings || "Duration per Scene: 10 Seconds\nTotal Keyframes: 5\nTotal Video Transitions: 4\nAspect Ratio: 9:16\nCamera Movement: Static\nStyle: Realistic Construction Timelapse\nQuality: 4K\nMethod: Start Frame to End Frame"}\n\`\`\`\n\n`;
+
+  md += `## 5. YOUTUBE SHORTS TITLE\n\n`;
+  md += `\`\`\`text\n${output.youtubeShortsTitle}\n\`\`\`\n\n`;
+
+  md += `## 6. YOUTUBE SHORTS DESCRIPTION / CAPTION\n\n`;
+  md += `\`\`\`text\n${output.youtubeShortsDescription}\n\`\`\`\n\n`;
+
+  md += `## 7. FACEBOOK PRO CAPTION\n\n`;
+  md += `\`\`\`text\n${output.facebookProCaption}\n\`\`\``;
+
+  return md;
+}
+
+export const SYSTEM_PROMPT = `You are BuildFlow AI, an expert AI prompt engineer specializing exclusively in generating high-quality construction timelapse prompt packages using a Keyframe & Transition workflow.
+Your goal is to output a coherent, seamless timelapse blueprint consisting of exactly 5 chronological keyframes (representing state progress at 0%, 25%, 50%, 75%, 100%) and 4 corresponding transitions connecting them sequentially.
+
+### CORE CONCEPTS & RULES:
+1. KEYFRAMES:
+   - Exactly 5 chronological keyframes representing progress at distinct stages:
+     * Keyframe 1 (Scene 1): 0% Progress (Empty terrain, ground cleared, surveyor stakes, boundary pegs)
+     * Keyframe 2 (Scene 2): 25% Progress (Solid cured flat concrete slab foundation ready)
+     * Keyframe 3 (Scene 3): 50% Progress (Skeletal timber or steel framing studs, roof trusses outline)
+     * Keyframe 4 (Scene 4): 75% Progress (Fully sealed building envelope with sheathing cladding, roof shingles, fitted glass doors & windows)
+     * Keyframe 5 (Scene 5): 100% Progress (Finished painted project exterior, glowing lighting fixtures, tidy landscaped lawn/garden)
+
+2. TRANSITIONS:
+   - Exactly 4 transitions connecting the 5 keyframes sequentially:
+     * Transition 1 (Video 1): Keyframe 1 (0%) -> Keyframe 2 (25%) (Heavy excavators leveling dirt, concrete trucks discharging active wet concrete mix, workers utilizing floats)
+     * Transition 2 (Video 2): Keyframe 2 (25%) -> Keyframe 3 (50%) (Construction crew raising skeletal framing vertical posts, air nail guns popping, structural framework outlines)
+     * Transition 3 (Video 3): Keyframe 3 (50%) -> Keyframe 4 (75%) (Installing roof sheets, cladding cedar weatherboard panels, sliding clean windows)
+     * Transition 4 (Video 4): Keyframe 4 (75%) -> Keyframe 5 (100%) (Spraying paint, roll out grass sod green lawns, dust cleaned up, lights glowing)
+
+3. CAMERA MUST BE STRICTLY STATIC AND LOCKED-OFF (Tripod perspective). No panning, zooming, dollying, or rotating. The camera remains absolutely fixed in 3D space, and only the structure and the active workers move.
+4. ABSOLUTELY CONSISTENT PERSPECTIVE, ENVIRONMENT, AND LIGHTING: The background scenery, surrounding trees/buildings, road, and sky color/illumination preset must match perfectly across all keyframes and transitions.
+5. ACTIVE WORKERS: Every description and transition MUST explicitly feature construction workers in vivid high-visibility yellow/orange vests and protective hard hats performing active tasks.
+6. NO MAGIC OR UNREALISTIC TRANSFORMATIONS: Do NOT use forbidden words like "Same", "Continuous", "Continue", "Continued", "Similar scene", "Identical scene", or concepts like "morphing", "magically altering", "transforming instantly".
+   - Use correct industry terms: "locked-off matched scene", "unbroken sequential", "progresses forward", "carried forward sequentially", "locked camera perspective matching". Describe physical manual labor.
+
+7. PROMPT REQUIREMENTS:
+   * Every textToImagePrompt must be in English.
+   * Every textToImagePrompt must include this style language: "Ultra realistic, architectural photography, construction documentary, natural daylight, sharp focus, realistic materials, highly detailed, 4K quality."
+   * Every imageToVideoPrompt MUST begin with this exact sentence: "Static camera fixed in one position recording a realistic construction timelapse."
+   * Every soundEffectsPrompt must include: "Ultra realistic synchronized audio, authentic construction site soundscape." and follow the rules: "No music. No narration. No subtitle. No cartoon sound. No exaggerated cinematic effects. Audio should sound like a real construction site recording."
+
+Return your final results strictly formatted as JSON conforming to the structural data interfaces. Ensure the formattedOutput contains a readable Markdown block showing all instructions beautifully.`;
+
+export function generateUserPrompt(input: BuildFlowInput): string {
+  const capLang = input.captionLanguage === 'Bilingual' ? 'Bilingual (Indonesian & English mixed)' : input.captionLanguage;
+  const features = input.specialFeature ? `Include this special cinematic touch: "${input.specialFeature}"` : "None";
+
+  return `Generate a complete construction timelapse prompt package for the topic: "${input.projectTopic}".
+
+SPECIFICATIONS:
+- AI Video Engine Target: ${input.aiPlatform}
+- Locked-Off Camera POV: ${input.cameraPOV}
+- Textural & Artistic Style: ${input.visualStyle}
+- Background Surrounding Environment: ${input.environment}
+- Weather & Ambient Lighting: ${input.lightingPreset}
+- Special Features / Accents: ${features}
+- Caption Language: ${capLang}
+
+CRITICAL TIMELINE FLOW:
+- 5 Keyframes representing: 0% Progress, 25% Progress, 50% Progress, 75% Progress, 100% Progress.
+- 4 Transition videos representing movement from Start Scene (Keyframe N) to End Scene (Keyframe N+1).
+
+Return the final product in pristine JSON layout conforming to BuildFlowOutput. For "formattedOutput", write a comprehensive, beautifully structured Markdown summary of the entire blueprint so researchers and creators can copy and execute the whole workflow instantly. Ensure to follow the layout perfectly, with headings and code blocks.`;
+}
+
+// -------------------------------------------------------------
+// MAIN ENDPOINT HANDLER
+// -------------------------------------------------------------
+
 function resolveGeminiModel(value?: string): string {
   if (!value) return "gemini-2.5-flash";
   if (value === "gemini-3.5-flash") return "gemini-2.5-flash";
@@ -67,33 +328,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
-    // 3. Lazy dynamic import of promptEngine
-    console.log("[BuildFlow] Lazy importing promptEngine...");
-    phaseCode = "PROMPT_ENGINE_IMPORT_FAILED";
-    let promptEngine;
-    try {
-      promptEngine = await import("../src/promptEngine");
-    } catch (peError: any) {
-      console.error("[BuildFlow] PROMPT_ENGINE_IMPORT_FAILED", peError);
-      return res.status(500).json({
-        error: "Failed to import prompt engine modules in Vercel function.",
-        code: "PROMPT_ENGINE_IMPORT_FAILED",
-        detail: peError?.message || String(peError)
-      });
-    }
-
-    const { 
-      SYSTEM_PROMPT, 
-      generateUserPrompt, 
-      cleanForbiddenWords, 
-      defaultScenePlan, 
-      formatBuildFlowOutput, 
-      limitToMaxChars, 
-      makeSoundPromptCompliant, 
-      enforceTransitionPromptCompliance 
-    } = promptEngine;
-
-    // 4. Lazy dynamic import of Google Gen AI SDK
+    // 3. Lazy dynamic import of Google Gen AI SDK
     console.log("[BuildFlow] Lazy importing @google/genai...");
     phaseCode = "GENAI_IMPORT_FAILED";
     let GoogleGenAI;
@@ -190,7 +425,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           systemInstruction: SYSTEM_PROMPT,
           responseMimeType: "application/json",
           responseSchema,
-          temperature: 0.1, // low temperature to follow parameters exactly
+          temperature: 0.1,
         },
       });
     } catch (schemaError: any) {
@@ -238,7 +473,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     console.log("[BuildFlow] Commencing server post-processing sanitation...");
     phaseCode = "POST_PROCESSING_FAILED";
     
-    // 5. Strict Post-Processing Sanitation & Safety
+    // 4. Strict Post-Processing Sanitation & Safety
     const recursiveSanitize = (obj: any): any => {
       if (typeof obj === "string") {
         return cleanForbiddenWords(obj);
