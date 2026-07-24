@@ -11,24 +11,21 @@ import {
   Sliders, 
   Youtube, 
   Facebook, 
+  Instagram,
+  Search,
   HelpCircle, 
   RefreshCw,
   HardHat,
-  Settings,
-  AlertTriangle,
   Download,
   AlertCircle
 } from 'lucide-react';
 import { 
   BuildFlowInput, 
   BuildFlowOutput, 
-  sampleMockOutput, 
-  cleanForbiddenWords, 
-  defaultScenePlan,
+  getMockOutput,
+  cleanForbiddenWords,
   formatBuildFlowOutput,
   limitToMaxChars,
-  makeSoundPromptCompliant,
-  enforceTransitionPromptCompliance
 } from './promptEngine';
 
 export default function App() {
@@ -41,7 +38,8 @@ export default function App() {
     environment: 'Urban neighborhood',
     lightingPreset: 'Natural Daylight',
     specialFeature: '',
-    captionLanguage: 'English'
+    captionLanguage: 'English',
+    engineMode: 'construction'
   });
 
   // Preset tracking states
@@ -69,7 +67,7 @@ export default function App() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationStep, setGenerationStep] = useState<string>('');
   const [copiedStates, setCopiedStates] = useState<{ [key: string]: boolean }>({});
-  const [activeTab, setActiveTab] = useState<'all' | 'image' | 'video' | 'audio'>('all');
+  const [activeTab, setActiveTab] = useState<'all' | 'raw' | 'image' | 'video' | 'audio'>('all');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Utility to handle clip copy
@@ -92,19 +90,23 @@ export default function App() {
     setIsGenerating(true);
     setGenerationStep('🏗️ Initializing offline prompt builder...');
 
-    const steps = [
+    const mode = inputs.engineMode || 'construction';
+    const steps = mode === 'tinyworld' ? [
+      '🔍 Aligning tilt-shift focal lens (Tiny World)...',
+      '🧸 Positioning miniature miniature scaffolding elements...',
+      '🎨 Applying stop-motion speed frames...',
+      '📦 Assembling miniature blueprint models and prompts...'
+    ] : mode === 'gianthelping' ? [
+      '🤖 Calibrating heavy architectural robotic mechs (Giant Helping)...',
+      '🛸 Deploying autonomous assembly hover-drones...',
+      '⚡ Activating futuristic 3D structural print rigs...',
+      '🛠️ Formulating cybernetic timelapse instructions...'
+    ] : [
       '🏗️ Clearing terrain & laying out safety grids (Offline mode)...',
       '🚜 Excavating foundations at fixed focal point...',
       '🧱 Pouring concrete matching stable horizon...',
       '🛠️ Assembling wood framing layout (workers active)...',
       '✨ Applying lighting preset and preparing copy-ready prompts...'
-    ];
-
-    const transitionStages = [
-      "Workers excavation spade shovelling, site clearing with crawler backhoes, and leveling of the terrain while corner stakes remain frozen.",
-      "Concrete mixers pour wet active mix, workers laying steel rebar mesh reinforcement panels, flat floats levelling concrete ready.",
-      "Framers lift wood stud rows, nailing wall frameworks down, and hoisting primary structural roof trusses step-by-step.",
-      "Crews wrapping white moisture sheets, installing exterior cedar finish wall trim boards, locking thick glass sliding double doors."
     ];
 
     let currentStepIndex = 0;
@@ -117,61 +119,7 @@ export default function App() {
       } else {
         clearInterval(stepInterval);
 
-        const customOutput: BuildFlowOutput = {
-          projectTitle: `${inputs.projectTopic || "Custom"} Construction Timelapse Blueprint`,
-          keyframes: sampleMockOutput.keyframes.map((kf, index) => {
-            const userPOV = inputs.cameraPOV;
-            const userEnv = inputs.environment;
-            const userLight = inputs.lightingPreset;
-            const cleanTopic = inputs.projectTopic || "custom beach cottage";
-            const specialText = inputs.specialFeature ? `, ${inputs.specialFeature}` : "";
-
-            const textToImagePrompt = `An ultra-realistic documentary photo, ${userPOV} locked-off tripod view. A ${userEnv} background with ${userLight}. The lot features ${defaultScenePlan[index].focus} during the building of ${cleanTopic}${specialText}. Dedicated construction workers in neon shirts and yellow hard hats are actively working. Ultra realistic, architectural photography, construction documentary, natural daylight, sharp focus, realistic materials, highly detailed, 4K quality.`;
-
-            return {
-              ...kf,
-              title: `${kf.title.split(' — ')[0]} — ${cleanTopic.slice(0, 32)}...`,
-              description: `Precision matched progress depicting ${kf.progressPercent}% work completion on the ${cleanTopic} inside ${userEnv}.`,
-              textToImagePrompt: cleanForbiddenWords(textToImagePrompt),
-            };
-          }),
-          transitions: sampleMockOutput.transitions.map((t, index) => {
-            const userEnv = inputs.environment;
-            const userLight = inputs.lightingPreset;
-            const cleanTopic = inputs.projectTopic || "custom beach cottage";
-
-            const exactPrefix = "Static camera fixed in one position recording a realistic construction timelapse.";
-            const imageToVideoPrompt = `${exactPrefix} Starts from the generated start scene image. ${transitionStages[index]} on the ${cleanTopic}. Material progress is carried forward sequentially step-by-step through physical labor with zero camera shake. The background environment of ${userEnv} and ambient ${userLight} remain absolutely constant. Cinematic construction documentary, ultra realistic, realistic motion, natural daylight, highly detailed, 4K.`;
-
-            let soundPrompt = t.soundEffectsPrompt;
-            const exactPhrase = "Ultra realistic synchronized audio, authentic construction site soundscape.";
-            if (!soundPrompt.includes(exactPhrase)) {
-              soundPrompt = `${exactPhrase} ${soundPrompt}`;
-            }
-            soundPrompt = makeSoundPromptCompliant(soundPrompt);
-
-            return {
-              ...t,
-              imageToVideoPrompt: enforceTransitionPromptCompliance(imageToVideoPrompt),
-              soundEffectsPrompt: cleanForbiddenWords(soundPrompt),
-            };
-          }),
-          klingSettings: `Duration per Scene: 10 Seconds
-Total Keyframes: 5
-Total Video Transitions: 4
-Aspect Ratio: 9:16
-Camera Movement: Static
-Style: Realistic Construction Timelapse
-Quality: 4K
-Method: Start Frame to End Frame`,
-          youtubeShortsTitle: limitToMaxChars(`Amazing Construction Timelapse of ${inputs.projectTopic || "Custom Build"}! 🏗️`, 100),
-          youtubeShortsDescription: `Watch this modern ${inputs.projectTopic || "Custom Build"} timelapse from vacant lot to finished architecture! #timelapse #klingai #construction`,
-          facebookProCaption: `Incredible step-by-step construction transformation timelapse of ${inputs.projectTopic || "Custom Build"}. Shot with completely stable locked camera technology. What do you think of this realistic build? #construction #timelapse`,
-          formattedOutput: ""
-        };
-
-        customOutput.formattedOutput = formatBuildFlowOutput(customOutput);
-
+        const customOutput = getMockOutput(mode, inputs);
         setOutput(customOutput);
         setIsGenerating(false);
       }
@@ -197,7 +145,18 @@ Method: Start Frame to End Frame`,
     setGenerationStep("📡 Dispatching site plan to Gemini processor...");
 
     // Periodic site reporting messages during generation to enhance dynamic feel
-    const steps = [
+    const mode = inputs.engineMode || 'construction';
+    const steps = mode === 'tinyworld' ? [
+      "🔍 Calibrating micro-aperture tilt-shift lensing...",
+      "📡 Transferring miniature grid specs to Gemini...",
+      "🧸 Generating stop-motion keyframe stages...",
+      "✨ Polishing diorama timelapse details..."
+    ] : mode === 'gianthelping' ? [
+      "🤖 Booting heavy machine automated control systems...",
+      "📡 Uploading futuristic construct blueprints to Gemini...",
+      "⚡ Constructing robotic assembly keyframe sequences...",
+      "✨ Assembling titan-scale tech overlays..."
+    ] : [
       "🏗️ Analyzing site layout parameters...",
       "📡 Contacting Gemini Live Builder Server...",
       "🧱 Generating locked-POV start frame blueprints...",
@@ -271,30 +230,6 @@ Method: Start Frame to End Frame`,
     handleCopyToClipboard(output.formattedOutput, 'copy-all');
   };
 
-  // Generate dynamic translations based on preferences
-  const generateSocialCaption = (type: 'youtube' | 'facebook', topic: string, lang: 'English' | 'Indonesian' | 'Bilingual') => {
-    const isIndo = lang === 'Indonesian';
-    const isBi = lang === 'Bilingual';
-
-    if (type === 'youtube') {
-      if (isIndo) {
-        return `🏗️ Proses pembangunan ${topic} dalam mode timelapse memukau! Setiap tahap digarap presisi. Bagian mana yang paling memuaskan buat kamu? Komen di bawah! 👇 #Konstruksi #Timelapse #KlingAI #SatisfyingVideo`;
-      } else if (isBi) {
-        return `🏗️ Full timelapse of ${topic}! Proses lengkap dari nol sampai jadi rumah impian. Detail and satisfying! Kira-kira bagian mana yang paling memuaskan buat ditonton? 👇 #Construction #Timelapse #KlingAI #BeachCabin #Satisfying`;
-      } else {
-        return `🏗️ High-speed construction timelapse of a ${topic}! From site preparation to final polish. Which scene is your favorite? Comment down below! 👇 #Construction #Timelapse #KlingAI #Build #Satisfying`;
-      }
-    } else {
-      if (isIndo) {
-        return `Saksikan rekonstruksi bertahap ${topic} yang diselesaikan dengan rapi menggunakan kamera statis locked-off. Hasil akhir memukau dan sangat memuaskan untuk ditonton. 🛠️ Berikan pendapatmu! #Renovasi #PekerjaKonstruksi #Timelapse #VektorTimelapse #SmartDesign`;
-      } else if (isBi) {
-        return `Progres bertahap pembangunan ${topic}. All operations completed using professional static camera setup. 🛠️ Sangat memuaskan melihat prosesnya yang rapi dan konsisten dari awal sampai akhir! What do you think about this style? #ConstructionTimelapse #HomeBuild #VeoStudio #HomeRenovation #Satisfying`;
-      } else {
-        return `Step-by-step construction of ${topic}. All work completed with consistent locked-off camera view and environment backdrop. 🛠️ Incredibly satisfying watch. Excellent template for high-fidelity simulation! #ConstructionTimelapse #VeoStudio #SmartBuilding #KlingAI`;
-      }
-    }
-  };
-
   return (
     <div className="min-h-screen bg-neutral-100 text-neutral-800 font-sans selection:bg-orange-500 selection:text-white pb-16">
       
@@ -338,6 +273,40 @@ Method: Start Frame to End Frame`,
 
             <form onSubmit={handleGenerate} className="p-6 space-y-4">
               
+              {/* Feature 0: Select Timelapse Prompt Engine */}
+              <div>
+                <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-2">
+                  0. Select Prompt Engine Mode *
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { id: 'construction', label: 'Construction', desc: 'Realistic standard' },
+                    { id: 'tinyworld', label: 'Tiny World', desc: 'Miniature diorama' },
+                    { id: 'gianthelping', label: 'Giant Helping', desc: 'Sci-fi mechs & tech' }
+                  ].map((mode) => (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      onClick={() => {
+                        setInputs(prev => ({ ...prev, engineMode: mode.id as any }));
+                        // If demo/placeholder results are currently shown, refresh them smoothly
+                        if (output) {
+                          setOutput(null);
+                        }
+                      }}
+                      className={`p-2.5 rounded border transition-all flex flex-col items-center justify-center text-center ${
+                        (inputs.engineMode || 'construction') === mode.id
+                          ? 'border-orange-500 bg-orange-50 text-orange-600 ring-1 ring-orange-500'
+                          : 'border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50 hover:border-neutral-300'
+                      }`}
+                    >
+                      <span className="text-xs font-bold">{mode.label}</span>
+                      <span className="text-[9px] text-neutral-400 mt-0.5 leading-none">{mode.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* Feature 1: Project Topic */}
               <div>
                 <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5" id="topic-label">
@@ -566,7 +535,7 @@ Method: Start Frame to End Frame`,
               </h2>
               {output && (
                 <div className="flex gap-2 text-xs">
-                  <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded font-mono font-bold flex items-center gap-1">
+                  <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded font-mono font-bold flex items-center gap-1 animate-fadeIn">
                     <Check className="w-3 h-3" /> STATICS PASS
                   </span>
                 </div>
@@ -575,7 +544,7 @@ Method: Start Frame to End Frame`,
 
             {/* Live API Error and Failsafe Fallback recommendation */}
             {errorMsg && (
-              <div className="p-5 border-b border-rose-100 bg-rose-50 text-rose-900 space-y-3.5">
+              <div className="p-5 border-b border-rose-100 bg-rose-50 text-rose-900 space-y-3.5 animate-fadeIn">
                 <div className="flex items-start gap-3">
                   <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
                   <div className="space-y-1">
@@ -621,34 +590,36 @@ Method: Start Frame to End Frame`,
                 <div className="pt-2 flex flex-col sm:flex-row gap-2">
                   <button 
                     onClick={() => {
-                      // Trigger loaded sample directly for demonstration in ARC 2
-                      setInputs({
-                        projectTopic: 'A custom modular beach house cabin',
-                        aiPlatform: 'Kling AI / Veo 3',
-                        cameraPOV: 'Front view',
-                        visualStyle: 'Ultra realistic construction documentary',
-                        environment: 'Coastal suburb sea line backdrop',
-                        lightingPreset: 'Golden Hour Sunrise',
-                        captionLanguage: 'Bilingual',
-                        specialFeature: 'including welding sparks'
-                      });
-                      setPresetOption('Others');
-                      setCustomTopic('A custom modular beach house cabin');
-                      setOutput(sampleMockOutput);
+                      // Trigger loaded sample directly
+                      const mode = inputs.engineMode || 'construction';
+                      setInputs(prev => ({
+                        ...prev,
+                        projectTopic: prev.projectTopic || 'A custom modular beach house cabin'
+                      }));
+                      if (!inputs.projectTopic) {
+                        setPresetOption('Others');
+                        setCustomTopic('A custom modular beach house cabin');
+                      }
+                      setOutput(getMockOutput(mode, {
+                        ...inputs,
+                        projectTopic: inputs.projectTopic || 'A custom modular beach house cabin'
+                      }));
                     }}
                     className="text-xs text-orange-500 hover:text-orange-600 font-bold border border-orange-200 hover:border-orange-300 bg-orange-50/50 px-3 py-1.5 rounded transition-all flex items-center gap-1.5"
                   >
-                    <span>Load Demo Beach House Site</span>
+                    <span>Load Current Engine Demo</span>
                     <ChevronRight className="w-3.5 h-3.5" />
                   </button>
                   <button 
                     onClick={() => {
                       setInputs(prev => ({
                         ...prev,
-                        projectTopic: 'Modern minimalist structure with floor-to-ceiling glass'
+                        projectTopic: prev.projectTopic || 'Modern minimalist structure with floor-to-ceiling glass'
                       }));
-                      setPresetOption('Others');
-                      setCustomTopic('Modern minimalist structure with floor-to-ceiling glass');
+                      if (!inputs.projectTopic) {
+                        setPresetOption('Others');
+                        setCustomTopic('Modern minimalist structure with floor-to-ceiling glass');
+                      }
                       runMockGenerator();
                     }}
                     className="text-xs text-neutral-600 hover:text-neutral-700 font-semibold border border-neutral-200 bg-white px-3 py-1.5 rounded transition-all flex items-center gap-1.5"
@@ -682,29 +653,29 @@ Method: Start Frame to End Frame`,
 
             {/* Generated Outputs Screen */}
             {output && !isGenerating && (
-              <div className="divide-y divide-neutral-100">
+              <div className="divide-y divide-neutral-100 animate-fadeIn">
                 
                 {/* Visual Settings Overview Card */}
                 <div className="p-6 bg-orange-50/30">
                   <h3 className="text-xs font-bold text-orange-700 uppercase tracking-widest mb-3 flex items-center gap-1.5 font-mono">
                     <Sliders className="w-3.5 h-3.5 text-orange-500" />
-                    AI Platform Parameters & Setup
+                    AI Platform Parameters & Setup — {inputs.engineMode?.toUpperCase() || 'CONSTRUCTION'} ENGINE
                   </h3>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     <div className="bg-white p-2.5 rounded border border-neutral-200 text-xs">
-                      <div className="text-neutral-400 mb-0.5">PLATFORM</div>
+                      <div className="text-neutral-400 mb-0.5 text-[9px] font-mono">PLATFORM</div>
                       <div className="font-bold text-neutral-800">{inputs.aiPlatform}</div>
                     </div>
                     <div className="bg-white p-2.5 rounded border border-neutral-200 text-xs">
-                      <div className="text-neutral-400 mb-0.5">TIMELAPSE SEGMENTS</div>
+                      <div className="text-neutral-400 mb-0.5 text-[9px] font-mono">TIMELAPSE SEGMENTS</div>
                       <div className="font-bold text-neutral-800">4 Unbroken Transitions</div>
                     </div>
                     <div className="bg-white p-2.5 rounded border border-neutral-200 text-xs">
-                      <div className="text-neutral-400 mb-0.5">CAMERA PERSPECTIVE</div>
+                      <div className="text-neutral-400 mb-0.5 text-[9px] font-mono">CAMERA PERSPECTIVE</div>
                       <div className="font-bold text-neutral-800">Static Locked-off View</div>
                     </div>
                     <div className="bg-white p-2.5 rounded border border-neutral-200 text-xs">
-                      <div className="text-neutral-400 mb-0.5">KEYFRAMES DEFINED</div>
+                      <div className="text-neutral-400 mb-0.5 text-[9px] font-mono">KEYFRAMES DEFINED</div>
                       <div className="font-bold text-neutral-800">5 Progressive Keys</div>
                     </div>
                   </div>
@@ -728,7 +699,7 @@ Method: Start Frame to End Frame`,
 
                   {/* Copy all/Export all action buttons bar */}
                   <div className="mt-3 bg-neutral-100/50 p-3.5 rounded border border-neutral-200 flex flex-col sm:flex-row gap-3 justify-between items-center">
-                    <div className="text-xs text-neutral-500 font-medium">
+                    <div className="text-xs text-neutral-500 font-medium font-mono">
                       🚀 Blueprint Package Options:
                     </div>
                     <div className="flex gap-2 w-full sm:w-auto">
@@ -853,7 +824,7 @@ Method: Start Frame to End Frame`,
                                 onClick={() => handleCopyToClipboard(kf.textToImagePrompt, `kf-${idx}`)}
                                 className="absolute right-2.5 top-2.5 bg-neutral-800 text-neutral-300 hover:text-white px-2.5 py-1.5 rounded border border-neutral-700 text-xs font-mono hover:bg-neutral-700 transition-colors flex items-center gap-1.5 shadow"
                               >
-                                {copiedStates[`kf-${idx}`] ? <Check className="w-3 h-3 text-emerald-400 animate-bounce" /> : <Copy className="w-3 h-3" />}
+                                {copiedStates[`kf-${idx}`] ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
                                 <span>{getCopyLabel(`kf-${idx}`)}</span>
                               </button>
                             </div>
@@ -914,7 +885,7 @@ Method: Start Frame to End Frame`,
                                     onClick={() => handleCopyToClipboard(t.imageToVideoPrompt, `i2v-${idx}`)}
                                     className="absolute right-2.5 top-2.5 bg-neutral-800 text-neutral-300 hover:text-white px-2.5 py-1.5 rounded border border-neutral-700 text-xs font-mono hover:bg-neutral-700 transition-colors flex items-center gap-1.5 shadow"
                                   >
-                                    {copiedStates[`i2v-${idx}`] ? <Check className="w-3 h-3 text-emerald-400 animate-bounce" /> : <Copy className="w-3 h-3" />}
+                                    {copiedStates[`i2v-${idx}`] ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
                                     <span>{getCopyLabel(`i2v-${idx}`)}</span>
                                   </button>
                                 </div>
@@ -941,7 +912,7 @@ Method: Start Frame to End Frame`,
                                     onClick={() => handleCopyToClipboard(t.soundEffectsPrompt, `sfx-${idx}`)}
                                     className="absolute right-2.5 top-2.5 bg-neutral-800 text-neutral-300 hover:text-white px-2.5 py-1.5 rounded border border-neutral-700 text-xs font-mono hover:bg-neutral-700 transition-colors flex items-center gap-1.5 shadow"
                                   >
-                                    {copiedStates[`sfx-${idx}`] ? <Check className="w-3 h-3 text-emerald-400 animate-bounce" /> : <Copy className="w-3 h-3" />}
+                                    {copiedStates[`sfx-${idx}`] ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
                                     <span>{getCopyLabel(`sfx-${idx}`)}</span>
                                   </button>
                                 </div>
@@ -960,7 +931,7 @@ Method: Start Frame to End Frame`,
                   <div className="flex items-center gap-2 border-b border-neutral-200 pb-3">
                     <Sparkles className="w-4 h-4 text-orange-500" />
                     <h3 className="font-bold text-sm text-neutral-900 uppercase tracking-widest font-mono">
-                      Social Media Caption Outlines
+                      Social Media Caption & SEO Outlines
                     </h3>
                   </div>
 
@@ -1023,6 +994,66 @@ Method: Start Frame to End Frame`,
                       </div>
                     </div>
 
+                    {/* TikTok Caption */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="flex items-center gap-1.5 text-xs font-bold text-neutral-700 uppercase tracking-wide">
+                          <Sparkles className="w-4 h-4 text-purple-500" />
+                          TikTok Video Caption
+                        </span>
+                        <button
+                          onClick={() => handleCopyToClipboard(output.tiktokCaption || '', 'tiktok')}
+                          className="text-[11px] font-bold text-neutral-600 hover:text-orange-500 transition-all font-mono border border-neutral-200 bg-white px-2.5 py-1 rounded shadow-xs"
+                        >
+                          {copiedStates['tiktok'] ? 'Copied' : 'Copy'}
+                        </button>
+                      </div>
+                      <div className="bg-white p-3 rounded border border-neutral-200 text-xs text-neutral-700 h-24 overflow-y-auto whitespace-pre-line leading-relaxed font-sans">
+                        {output.tiktokCaption || `Building satisfying projects from scratch! 🏗️ #construction #satisfying #timelapse`}
+                      </div>
+                    </div>
+
+                    {/* Instagram Caption */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="flex items-center gap-1.5 text-xs font-bold text-neutral-700 uppercase tracking-wide">
+                          <Instagram className="w-4 h-4 text-pink-500" />
+                          Instagram Reel Blueprint
+                        </span>
+                        <button
+                          onClick={() => handleCopyToClipboard(output.instagramCaption || '', 'insta')}
+                          className="text-[11px] font-bold text-neutral-600 hover:text-orange-500 transition-all font-mono border border-neutral-200 bg-white px-2.5 py-1 rounded shadow-xs"
+                        >
+                          {copiedStates['insta'] ? 'Copied' : 'Copy'}
+                        </button>
+                      </div>
+                      <div className="bg-white p-3 rounded border border-neutral-200 text-xs text-neutral-700 h-24 overflow-y-auto whitespace-pre-line leading-relaxed font-sans">
+                        {output.instagramCaption || `Aesthetic modern architectural masterpiece. ✨📐 #architecture #modernhome #timelapse`}
+                      </div>
+                    </div>
+
+                    {/* SEO Keywords & Hashtags */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="flex items-center gap-1.5 text-xs font-bold text-neutral-700 uppercase tracking-wide">
+                          <Search className="w-4 h-4 text-emerald-500" />
+                          SEO Tags & Keywords
+                        </span>
+                        <button
+                          onClick={() => handleCopyToClipboard(`${output.seoKeywords || ''}\n\n${output.hashtags || ''}`, 'seo')}
+                          className="text-[11px] font-bold text-neutral-600 hover:text-orange-500 transition-all font-mono border border-neutral-200 bg-white px-2.5 py-1 rounded shadow-xs"
+                        >
+                          {copiedStates['seo'] ? 'Copied' : 'Copy'}
+                        </button>
+                      </div>
+                      <div className="bg-white p-3 rounded border border-neutral-200 text-xs text-neutral-700 h-24 overflow-y-auto whitespace-pre-line leading-relaxed font-sans">
+                        <div className="font-semibold text-[10px] text-neutral-400 uppercase tracking-wider mb-1">Keywords:</div>
+                        <p className="text-neutral-600 mb-2">{output.seoKeywords || 'timelapse, building, construction'}</p>
+                        <div className="font-semibold text-[10px] text-neutral-400 uppercase tracking-wider mb-1">Hashtags:</div>
+                        <p className="text-neutral-700 font-medium">{output.hashtags || '#construction #timelapse'}</p>
+                      </div>
+                    </div>
+
                   </div>
 
                 </div>
@@ -1043,7 +1074,7 @@ Method: Start Frame to End Frame`,
             <div className="space-y-1">
               <h4 className="font-semibold text-neutral-800 text-sm">Satisfying Timelapse Prompt Guide</h4>
               <p className="text-xs text-neutral-500 leading-relaxed">
-                To guarantee optimal consistency when moving between Kling AI or Veo 3: Always input scene 1 as a Text to Image prompt first. Utilize the generated result as your Start Frame anchor inside the video generation tool. Proceed with the written Image-to-Video prompts sequentially to witness the structures elevate step-by-step without perspective shifts or unrequested magical transformations.
+                To guarantee optimal consistency when moving between Kling AI or Veo 3: Always input scene 1 as a Text to Image prompt first. Utilize the generated result as your Start Frame anchor inside the video generation tool. Proceed with the written Image-to-Video prompts sequentially to witness the structures elevate step-by-step without perspective shifts, floating materials, or unrequested magical transformations.
               </p>
             </div>
           </div>

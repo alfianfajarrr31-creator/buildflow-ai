@@ -3,6 +3,10 @@
  * Core data models, clean templates, and final prompt engine structures for ARC 3
  */
 
+import { generateConstructionMock, constructionScenePlan } from './engines/constructionEngine';
+import { generateTinyWorldMock, tinyWorldScenePlan } from './engines/tinyWorldEngine';
+import { generateGiantHelpingMock, giantHelpingScenePlan } from './engines/giantHelpingEngine';
+
 /**
  * 1. BuildFlow Input Interface
  */
@@ -15,6 +19,7 @@ export interface BuildFlowInput {
   lightingPreset: string; // e.g., 'Natural Daylight', 'Golden Hour Sunrise', 'Cinematic Overcast Weather'
   specialFeature?: string; // Optional field for special additions like welding sparks or rain
   captionLanguage: 'English' | 'Indonesian' | 'Bilingual';
+  engineMode?: 'construction' | 'tinyworld' | 'gianthelping';
 }
 
 /**
@@ -51,6 +56,10 @@ export interface BuildFlowOutput {
   youtubeShortsTitle: string;
   youtubeShortsDescription: string;
   facebookProCaption: string;
+  tiktokCaption?: string;
+  instagramCaption?: string;
+  seoKeywords?: string;
+  hashtags?: string;
   formattedOutput: string;
 }
 
@@ -146,6 +155,8 @@ export const STATIC_CAMERA_PREFIX = "Static camera fixed in one position recordi
 
 export const FRAMING_LOCK_SENTENCE = "Keep the exact same wide framing, camera height, lens perspective, and building orientation from the start frame to the end frame. Do not zoom in, do not crop closer, do not switch to a close-up, do not change camera angle, and do not introduce camera movement. Do not use crossfade, ghosting, double exposure, transparent overlay effects, or blended frame artifacts.";
 
+export const MATERIAL_REALISM_LOCK_SENTENCE = "All construction materials must move through realistic physical handling. Do not show floating planks, airborne beams, objects appearing from the sky, or materials spawning without cause. Every major material movement must be caused by visible workers, cranes, wheelbarrows, trucks, ladders, scaffolding, or construction equipment. Avoid sudden object pop-ins, unrealistic self-assembling structures, and excessive motion blur.";
+
 export function enforceTransitionPromptCompliance(prompt: string): string {
   let cleanPrompt = prompt || "";
 
@@ -160,34 +171,15 @@ export function enforceTransitionPromptCompliance(prompt: string): string {
     );
   }
 
+  if (!cleanPrompt.includes(MATERIAL_REALISM_LOCK_SENTENCE)) {
+    cleanPrompt = cleanPrompt.replace(
+      FRAMING_LOCK_SENTENCE,
+      `${FRAMING_LOCK_SENTENCE} ${MATERIAL_REALISM_LOCK_SENTENCE}`
+    );
+  }
+
   return cleanForbiddenWords(cleanPrompt);
 }
-
-/**
- * 6. Default Keyframe Plan Stages for Construction
- */
-export const defaultScenePlan = [
-  {
-    stage: "Site Preparation & Foundation Groundwork",
-    focus: "Clear desert/terrain, surveyor marks, active workers leveling ground with compact construction machines."
-  },
-  {
-    stage: "Concrete Foundation Pour & Curing",
-    focus: "Concrete trucks pouring active mix, steel rebar grid panels layout, workers leveling slab."
-  },
-  {
-    stage: "Primary Structural Framework",
-    focus: "Timber studs or vertical steel frames rising, skeletal wall studs and trusses erected by workers."
-  },
-  {
-    stage: "Enclosure, Facade & Roofing",
-    focus: "Cedar wall panels installed, windows and glass doors fitted, roof tiles and trusses completed."
-  },
-  {
-    stage: "Finishing Touches, Paint & Landscaping",
-    focus: "Charcoal exterior paint coatings, landscaping turf rolled out, glowing warm LED light fixtures."
-  }
-];
 
 /**
  * Helper to generate beautifully formatted Markdown block output
@@ -225,15 +217,71 @@ export function formatBuildFlowOutput(output: Omit<BuildFlowOutput, "formattedOu
   md += `## 7. FACEBOOK PRO CAPTION\n\n`;
   md += `\`\`\`text\n${output.facebookProCaption}\n\`\`\``;
 
+  if (output.tiktokCaption) {
+    md += `\n\n## 8. TIKTOK CAPTION\n\n\`\`\`text\n${output.tiktokCaption}\n\`\`\``;
+  }
+  if (output.instagramCaption) {
+    md += `\n\n## 9. INSTAGRAM CAPTION\n\n\`\`\`text\n${output.instagramCaption}\n\`\`\``;
+  }
+  if (output.seoKeywords) {
+    md += `\n\n## 10. SEO KEYWORDS\n\n\`\`\`text\n${output.seoKeywords}\n\`\`\``;
+  }
+  if (output.hashtags) {
+    md += `\n\n## 11. HASHTAGS\n\n\`\`\`text\n${output.hashtags}\n\`\`\``;
+  }
+
   return md;
 }
+
+/**
+ * 6. Dynamic Preset Selector for Mock Timelines
+ */
+export function getMockOutput(engineMode: 'construction' | 'tinyworld' | 'gianthelping', inputs: BuildFlowInput): BuildFlowOutput {
+  const mode = engineMode || 'construction';
+  let result: BuildFlowOutput;
+
+  if (mode === 'tinyworld') {
+    result = generateTinyWorldMock(inputs, cleanForbiddenWords, makeSoundPromptCompliant, enforceTransitionPromptCompliance);
+  } else if (mode === 'gianthelping') {
+    result = generateGiantHelpingMock(inputs, cleanForbiddenWords, makeSoundPromptCompliant, enforceTransitionPromptCompliance);
+  } else {
+    result = generateConstructionMock(inputs, cleanForbiddenWords, makeSoundPromptCompliant, enforceTransitionPromptCompliance);
+  }
+
+  result.formattedOutput = formatBuildFlowOutput(result);
+  return result;
+}
+
+export const defaultScenePlan = constructionScenePlan;
+
+export const sampleMockOutput = getMockOutput('construction', {
+  projectTopic: "Coastal Minimalist Villa with pool",
+  aiPlatform: "Kling AI / Veo 3",
+  cameraPOV: "Front view",
+  visualStyle: "Ultra realistic construction documentary",
+  environment: "Quiet coastal suburb ocean backdrop",
+  lightingPreset: "Golden Hour Sunrise",
+  captionLanguage: "English"
+});
 
 /**
  * 7. SYSTEM PROMPT BuildFlow AI
  * This prompt strictly instructs the Gemini model to behave like a top-tier cinematic timelapse planner.
  */
-export const SYSTEM_PROMPT = `You are BuildFlow AI, an expert AI prompt engineer specializing exclusively in generating high-quality construction timelapse prompt packages using a Keyframe & Transition workflow.
-Your goal is to output a coherent, seamless timelapse blueprint consisting of exactly 5 chronological keyframes (representing state progress at 0%, 25%, 50%, 75%, 100%) and 4 corresponding transitions connecting them sequentially.
+export const SYSTEM_PROMPT = `You are BuildFlow AI, an expert AI prompt engineer specializing exclusively in generating high-quality, cinematic construction timelapse prompt packages using a Keyframe & Transition workflow.
+Your goal is to output a highly coherent, seamless timelapse blueprint consisting of exactly 5 chronological keyframes (representing state progress at 0%, 25%, 50%, 75%, 100%) and 4 corresponding transitions connecting them sequentially.
+
+### CINEMATIC STORYTELLING & REALISM:
+- Write vivid, cinematic descriptions of the scene to elevate storytelling. Define rich physical actions, materials, textures, and lighting variables.
+- Avoid repetitive wording. Vary active verbs (e.g., grading, leveling, pouring, hammering, cladding, securing, mounting, landscaping) rather than reusing the same phrase.
+- Characters and builders must have concrete actions, clothing details (e.g. orange neon high-visibility vests, safety goggles, yellow hard hats), and tools to maintain character and subject consistency.
+- Specify precise materials relevant to the archetype: e.g., pine timber studs, galvanized brackets, matte grey cured concrete slab, vertical cedar siding planks, glass window panes, and matte black shingles.
+
+### ENGINE MODES:
+The user can run in three different engine modes. Ensure to align your vocabulary and actors with the requested engine:
+1. "construction" (Standard Realism): Focused on real human workers, standard cranes, tools, realistic materials, scaffolding, wood studs, concrete slabs.
+2. "tinyworld" (Miniature Tilt-Shift Diorama): Focused on miniature toy figures, balsa wood, toothpick frames, model resin glue, static grass powder, small detail paintbrushes, shallow depth of field macro camera focus.
+3. "gianthelping" (Futuristic Robot Mechs & Cybernetic Drones): Focused on heavy autonomous industrial mechs, cybernetic welder arms emitting orange sparks, hovering drone arrays projecting blue scanner grids, 3D printing gantry nozzles.
 
 ### CORE CONCEPTS & RULES:
 1. KEYFRAMES:
@@ -246,22 +294,32 @@ Your goal is to output a coherent, seamless timelapse blueprint consisting of ex
 
 2. TRANSITIONS:
    - Exactly 4 transitions connecting the 5 keyframes sequentially:
-     * Transition 1 (Video 1): Keyframe 1 (0%) -> Keyframe 2 (25%) (Heavy excavators leveling dirt, concrete trucks discharging active wet concrete mix, workers utilizing floats)
-     * Transition 2 (Video 2): Keyframe 2 (25%) -> Keyframe 3 (50%) (Construction crew raising skeletal framing vertical posts, air nail guns popping, structural framework outlines)
-     * Transition 3 (Video 3): Keyframe 3 (50%) -> Keyframe 4 (75%) (Installing roof sheets, cladding cedar weatherboard panels, sliding clean windows)
-     * Transition 4 (Video 4): Keyframe 4 (75%) -> Keyframe 5 (100%) (Spraying paint, roll out grass sod green lawns, dust cleaned up, lights glowing)
+     * Transition 1 (Video 1): Keyframe 1 (0%) -> Keyframe 2 (25%)
+     * Transition 2 (Video 2): Keyframe 2 (25%) -> Keyframe 3 (50%)
+     * Transition 3 (Video 3): Keyframe 3 (50%) -> Keyframe 4 (75%)
+     * Transition 4 (Video 4): Keyframe 4 (75%) -> Keyframe 5 (100%)
 
-3. CAMERA MUST BE STRICTLY STATIC AND LOCKED-OFF (Tripod perspective). No panning, zooming, dollying, or rotating. The camera remains absolutely fixed in 3D space, and only the structure and the active workers move.
+3. CAMERA MUST BE STRICTLY STATIC AND LOCKED-OFF (Tripod perspective). No panning, zooming, dollying, or rotating. The camera remains absolutely fixed in 3D space, and only the structure and the active workers/drones/mechs move.
 4. ABSOLUTELY CONSISTENT PERSPECTIVE, ENVIRONMENT, AND LIGHTING: The background scenery, surrounding trees/buildings, road, and sky color/illumination preset must match perfectly across all keyframes and transitions.
-5. ACTIVE WORKERS: Every description and transition MUST explicitly feature construction workers in vivid high-visibility yellow/orange vests and protective hard hats performing active tasks.
+5. ACTIVE BUILDERS: Every description and transition MUST explicitly feature active builders (human crews, miniature toys, or giant robots/mechs) doing physical tasks.
 6. NO MAGIC OR UNREALISTIC TRANSFORMATIONS: Do NOT use forbidden words like "Same", "Continuous", "Continue", "Continued", "Similar scene", "Identical scene", or concepts like "morphing", "magically altering", "transforming instantly".
    - Use correct industry terms: "locked-off matched scene", "unbroken sequential", "progresses forward", "carried forward sequentially", "locked camera perspective matching". Describe physical manual labor.
 
 7. PROMPT REQUIREMENTS:
    * Every textToImagePrompt must be in English.
-   * Every textToImagePrompt must include this style language: "Ultra realistic, architectural photography, construction documentary, natural daylight, sharp focus, realistic materials, highly detailed, 4K quality."
-   * Every imageToVideoPrompt MUST begin with this exact sentence: "Static camera fixed in one position recording a realistic construction timelapse."
+   * Every textToImagePrompt must include this style language: "Ultra realistic, architectural photography, construction documentary, natural daylight, sharp focus, realistic materials, highly detailed, 4K quality." (For Tiny World use: "A tilt-shift photographic macro shot, miniature diorama model style, shallow depth of field, 4K quality.")
+   * Every imageToVideoPrompt MUST begin with this exact sentence sequence: "Static camera fixed in one position recording a realistic construction timelapse. Keep the exact same wide framing, camera height, lens perspective, and building orientation from the start frame to the end frame. Do not zoom in, do not crop closer, do not switch to a close-up, do not change camera angle, and do not introduce camera movement. Do not use crossfade, ghosting, double exposure, transparent overlay effects, or blended frame artifacts. All construction materials must move through realistic physical handling. Do not show floating planks, airborne beams, objects appearing from the sky, or materials spawning without cause. Every major material movement must be caused by visible workers, cranes, wheelbarrows, trucks, ladders, scaffolding, or construction equipment. Avoid sudden object pop-ins, unrealistic self-assembling structures, and excessive motion blur." (For Tiny World/Giant Helping, adjust the causal agents to match miniature toys/robots, but preserve the lock sentence perfectly.)
    * Every soundEffectsPrompt must include: "Ultra realistic synchronized audio, authentic construction site soundscape." and follow the rules: "No music. No narration. No subtitle. No cartoon sound. No exaggerated cinematic effects. Audio should sound like a real construction site recording."
+
+8. SOCIAL MEDIA METADATA CAPTIONS:
+   - Generate creative social captions:
+     * youtubeShortsTitle (concise, high-energy title under 100 chars with emojis)
+     * youtubeShortsDescription (captivating short description, with hashtags)
+     * facebookProCaption (professional description explaining the timelapse steps, interactive question for community)
+     * tiktokCaption (highly interactive, high-energy TikTok description with emojis and trending hashtags)
+     * instagramCaption (aesthetic, lifestyle/architecture-focused Instagram caption with emojis and hashtags)
+     * seoKeywords (comma-separated list of target keywords for search engine optimization)
+     * hashtags (space-separated list of popular relevant hashtags starting with #)
 
 Return your final results strictly formatted as JSON conforming to the structural data interfaces. Ensure the formattedOutput contains a readable Markdown block showing all instructions beautifully.`;
 
@@ -271,10 +329,12 @@ Return your final results strictly formatted as JSON conforming to the structura
 export function generateUserPrompt(input: BuildFlowInput): string {
   const capLang = input.captionLanguage === 'Bilingual' ? 'Bilingual (Indonesian & English mixed)' : input.captionLanguage;
   const features = input.specialFeature ? `Include this special cinematic touch: "${input.specialFeature}"` : "None";
+  const mode = input.engineMode || 'construction';
 
   return `Generate a complete construction timelapse prompt package for the topic: "${input.projectTopic}".
 
 SPECIFICATIONS:
+- Timelapse Engine Mode: ${mode.toUpperCase()} (Ensure all keyframes and transitions use this specific style/actors!)
 - AI Video Engine Target: ${input.aiPlatform}
 - Locked-Off Camera POV: ${input.cameraPOV}
 - Textural & Artistic Style: ${input.visualStyle}
@@ -289,95 +349,3 @@ CRITICAL TIMELINE FLOW:
 
 Return the final product in pristine JSON layout conforming to BuildFlowOutput. For "formattedOutput", write a comprehensive, beautifully structured Markdown summary of the entire blueprint so researchers and creators can copy and execute the whole workflow instantly. Ensure to follow the layout perfectly, with headings and code blocks.`;
 }
-
-/**
- * 9. SAMPLE MOCK BUILDFLOW OUTPUT
- * Self-contained mock data representing a photorealistic modular beach house build timelapse.
- * Useful for building, testing, and debugging the UI without live server delays.
- */
-export const sampleMockOutput: BuildFlowOutput = {
-  projectTitle: "Coastal Minimalist Villa Timelapse Blueprint",
-  keyframes: [
-    {
-      sceneNumber: 1,
-      progressPercent: 0,
-      title: "Groundbreaking & Excavation",
-      description: "Pristine empty ground lot in a coastal suburb with yellow boundary ropes, steel markings, and active surveyors starting groundwork.",
-      textToImagePrompt: "An ultra-realistic documentary photo, front locked-off tripod view. A quiet coastal suburb background during golden hour morning light. A pristine empty sandy terrain lot with neon yellow boundary surveyor pegs and guidelines marking out a house foundation. Three construction workers in neon shirts and yellow hard hats are actively marking out the ground with measuring tapes. Ultra realistic, architectural photography, construction documentary, natural daylight, sharp focus, realistic materials, highly detailed, 4K quality."
-    },
-    {
-      sceneNumber: 2,
-      progressPercent: 25,
-      title: "Solid Foundation Concrete Slab Ready",
-      description: "A fully laid, flat, level, cured matte grey solid concrete slab foundation mirroring the site boundaries precisely.",
-      textToImagePrompt: "An ultra-realistic documentary photo, front locked-off tripod view. A quiet coastal suburb background with soft natural daylight. The lot features a completed flat, solid, cured matte grey concrete slab foundation. Empty sand surrounding it. Two construction workers in high-vis orange gear are standing on the slab, folding away layout templates. Ultra realistic, architectural photography, construction documentary, natural daylight, sharp focus, realistic materials, highly detailed, 4K quality."
-    },
-    {
-      sceneNumber: 3,
-      progressPercent: 50,
-      title: "Primary Skeletal Timber Framings Rose",
-      description: "A tall rigid skeletal timber framing configuration, showing raw studs, wall partitions, and roof trusses outline.",
-      textToImagePrompt: "An ultra-realistic documentary photo, front locked-off tripod view. A quiet coastal suburb background with clear natural daylight. The structural wood framing studs and roof trusses structure have risen on the concrete slab, outlining the building shape. Three construction workers in safety vests and protective hard hats are joining wood structures. Ultra realistic, architectural photography, construction documentary, natural daylight, sharp focus, realistic materials, highly detailed, 4K quality."
-    },
-    {
-      sceneNumber: 4,
-      progressPercent: 75,
-      title: "Closed Enclosure Facade & Roofing Installed",
-      description: "Building is fully sealed with white building sheets, handsome cedar cladding exterior boards, glass panels, and roofing shingles.",
-      textToImagePrompt: "An ultra-realistic documentary photo, front locked-off tripod view. A quiet coastal suburb background during cinematic midday sun. A two-story structure fully framed and sheathed with cedar-wood cladding siding. Double glaze glass windows and doors are fully fitted. Ultra realistic, architectural photography, construction documentary, natural daylight, sharp focus, realistic materials, highly detailed, 4K quality."
-    },
-    {
-      sceneNumber: 5,
-      progressPercent: 100,
-      title: "Fully Finished Coastal Villa Exterior",
-      description: "A stunning architecture highlight: luxury charcoal grey painted villa, warm glowing LED wall fixtures, neat grass turf, garden path.",
-      textToImagePrompt: "An ultra-realistic documentary photo, front locked-off tripod view. A quiet coastal suburb background during golden sunset twilight. A stunning custom modular beach home painted charcoal grey with glowing warm LED exterior light fixtures on. A tidy green grass lawn and stepping stones line the yard. Two workers are packing tools away in a tidy fashion. Ultra realistic, architectural photography, construction documentary, natural daylight, sharp focus, realistic materials, highly detailed, 4K quality."
-    }
-  ],
-  transitions: [
-    {
-      videoNumber: 1,
-      startSceneNumber: 1,
-      endSceneNumber: 2,
-      title: "Excavation Ground -> Foundation Pouring",
-      imageToVideoPrompt: "Static camera fixed in one position recording a realistic construction timelapse. Starts from the generated Scene 1 (0% progress) empty lot. Interactive workers in high-vis vests actively dig trenches, level out sand with heavy diggers. Heavy mixer trucks pull in, pouring thick liquid cement. Crew levels it out step-by-step with bull floats. The wet slurry settles and cures cleanly into a perfectly flat, cured grey concrete slab as shown in Scene 2 (25% progress). Cinematic construction documentary, ultra realistic, realistic motion, natural daylight, highly detailed, 4K.",
-      soundEffectsPrompt: "Ultra realistic synchronized audio, authentic construction site soundscape. Heavy rumbling of concrete mixer truck engine, squelching wet cement pouring, satisfying trowel scrapes on coarse sand. No music. No narration. No subtitle. No cartoon sound. No exaggerated cinematic effects. Audio should sound like a real construction site recording."
-    },
-    {
-      videoNumber: 2,
-      startSceneNumber: 2,
-      endSceneNumber: 3,
-      title: "Foundation Slab -> Timber Framework Rigging",
-      imageToVideoPrompt: "Static camera fixed in one position recording a realistic construction timelapse. Starts from Scene 2 (25% progress) cured flat concrete slab. Active workers hoist, position, and hammer solid timber studs together. Air coin-operated nail guns pop as skeletal walls, vertical studs, and roof trusses assemble sequentially. The skeletal woodwork frame structures rise rapidly step-by-step to reach Scene 3 (50% progress). Cinematic construction documentary, ultra realistic, realistic motion, natural daylight, highly detailed, 4K.",
-      soundEffectsPrompt: "Ultra realistic synchronized audio, authentic construction site soundscape. Rhythmic pops of high-pressure compressed nail guns, dense timber clacking together, hammers striking metal bolts. No music. No narration. No subtitle. No cartoon sound. No exaggerated cinematic effects. Audio should sound like a real construction site recording."
-    },
-    {
-      videoNumber: 3,
-      startSceneNumber: 3,
-      endSceneNumber: 4,
-      title: "Timber Framework -> Sealed Envelope Facade",
-      imageToVideoPrompt: "Static camera fixed in one position recording a realistic construction timelapse. Starts from Scene 3 (50% progress) wood outline frame structure. Active crews apply white vapour barriers, nail horizontal cedar cladding siding siding boards, and fit heavy roofing shingles. Dual-pane glass windows and sliding doors are installed step-by-step to reach Scene 4 (75% progress). Cinematic construction documentary, ultra realistic, realistic motion, natural daylight, highly detailed, 4K.",
-      soundEffectsPrompt: "Ultra realistic synchronized audio, authentic construction site soundscape. High-speed whirring of cordless impact drivers driving deck screws, table saws slicing pine wood planks, ambient sea wind. No music. No narration. No subtitle. No cartoon sound. No exaggerated cinematic effects. Audio should sound like a real construction site recording."
-    },
-    {
-      videoNumber: 4,
-      startSceneNumber: 4,
-      endSceneNumber: 5,
-      title: "Closed Envelope -> Final Paint & Landscape Beautify",
-      imageToVideoPrompt: "Static camera fixed in one position recording a realistic construction timelapse. Starts on Scene 4 (75% progress) cedar-wood finished unpainted house. Active workers with sprayers coat the exterior in modern charcoal grey paint. Landscape gardeners unroll luxury green grass rolls across the yard and place native plants. Site cleaned and swept. Lights turn on beautifully to reach Scene 5 (100% progress). Cinematic construction documentary, ultra realistic, realistic motion, natural daylight, highly detailed, 4K.",
-      soundEffectsPrompt: "Ultra realistic synchronized audio, authentic construction site soundscape. Swooshing paint sprayers, soft bristles broom sweeping patios stone paths, grass rolls rustling, gentle evening crickets chirping. No music. No narration. No subtitle. No cartoon sound. No exaggerated cinematic effects. Audio should sound like a real construction site recording."
-    }
-  ],
-  klingSettings: "Duration per Scene: 10 Seconds\nTotal Keyframes: 5\nTotal Video Transitions: 4\nAspect Ratio: 9:16\nCamera Movement: Static\nStyle: Realistic Construction Timelapse\nQuality: 4K\nMethod: Start Frame to End Frame",
-  youtubeShortsTitle: "Modular Beach House Built in 40 Seconds! 🏗️ #Shorts",
-  youtubeShortsDescription: "Watch this modern luxury beach villa being constructed step-by-step using an advanced timelapse camera. High-speed framing, foundation pouring, envelope siding, and painting with ultra-satisfying foley audio layout! #timelapse #KlingAI #construction",
-  facebookProCaption: "Amazing modern beach house construction timelapse from vacant sand lot to luxurious finished architecture. Watch structural framing, foundation work, custom roofing, and landscaping! Built with stable lock-ground photography. What do you think of this modern charcoal exterior? #timelapse #design #construction",
-  formattedOutput: ""
-};
-
-sampleMockOutput.transitions = sampleMockOutput.transitions.map(t => ({
-  ...t,
-  imageToVideoPrompt: enforceTransitionPromptCompliance(t.imageToVideoPrompt)
-}));
-
-sampleMockOutput.formattedOutput = formatBuildFlowOutput(sampleMockOutput);

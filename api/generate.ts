@@ -8,6 +8,8 @@ export const STATIC_CAMERA_PREFIX = "Static camera fixed in one position recordi
 
 export const FRAMING_LOCK_SENTENCE = "Keep the exact same wide framing, camera height, lens perspective, and building orientation from the start frame to the end frame. Do not zoom in, do not crop closer, do not switch to a close-up, do not change camera angle, and do not introduce camera movement. Do not use crossfade, ghosting, double exposure, transparent overlay effects, or blended frame artifacts.";
 
+export const MATERIAL_REALISM_LOCK_SENTENCE = "All construction materials must move through realistic physical handling. Do not show floating planks, airborne beams, objects appearing from the sky, or materials spawning without cause. Every major material movement must be caused by visible workers, cranes, wheelbarrows, trucks, ladders, scaffolding, or construction equipment. Avoid sudden object pop-ins, unrealistic self-assembling structures, and excessive motion blur.";
+
 export const SOUND_RULES_SENTENCE = "No music. No narration. No subtitle. No cartoon sound. No exaggerated cinematic effects. Audio should sound like a real construction site recording.";
 
 export interface KeyframeOutput {
@@ -47,6 +49,7 @@ export interface BuildFlowInput {
   lightingPreset: string;
   specialFeature?: string;
   captionLanguage: 'English' | 'Indonesian' | 'Bilingual';
+  engineMode?: 'construction' | 'tinyworld' | 'gianthelping';
 }
 
 export const defaultScenePlan = [
@@ -163,6 +166,13 @@ export function enforceTransitionPromptCompliance(prompt: string): string {
     );
   }
 
+  if (!cleanPrompt.includes(MATERIAL_REALISM_LOCK_SENTENCE)) {
+    cleanPrompt = cleanPrompt.replace(
+      FRAMING_LOCK_SENTENCE,
+      `${FRAMING_LOCK_SENTENCE} ${MATERIAL_REALISM_LOCK_SENTENCE}`
+    );
+  }
+
   return cleanForbiddenWords(cleanPrompt);
 }
 
@@ -202,8 +212,20 @@ export function formatBuildFlowOutput(output: Omit<BuildFlowOutput, "formattedOu
   return md;
 }
 
-export const SYSTEM_PROMPT = `You are BuildFlow AI, an expert AI prompt engineer specializing exclusively in generating high-quality construction timelapse prompt packages using a Keyframe & Transition workflow.
-Your goal is to output a coherent, seamless timelapse blueprint consisting of exactly 5 chronological keyframes (representing state progress at 0%, 25%, 50%, 75%, 100%) and 4 corresponding transitions connecting them sequentially.
+export const SYSTEM_PROMPT = `You are BuildFlow AI, an expert AI prompt engineer specializing exclusively in generating high-quality, cinematic construction timelapse prompt packages using a Keyframe & Transition workflow.
+Your goal is to output a highly coherent, seamless timelapse blueprint consisting of exactly 5 chronological keyframes (representing state progress at 0%, 25%, 50%, 75%, 100%) and 4 corresponding transitions connecting them sequentially.
+
+### CINEMATIC STORYTELLING & REALISM:
+- Write vivid, cinematic descriptions of the scene to elevate storytelling. Define rich physical actions, materials, textures, and lighting variables.
+- Avoid repetitive wording. Vary active verbs (e.g., grading, leveling, pouring, hammering, cladding, securing, mounting, landscaping) rather than reusing the same phrase.
+- Characters and builders must have concrete actions, clothing details (e.g. orange neon high-visibility vests, safety goggles, yellow hard hats), and tools to maintain character and subject consistency.
+- Specify precise materials relevant to the archetype: e.g., pine timber studs, galvanized brackets, matte grey cured concrete slab, vertical cedar siding planks, glass window panes, and matte black shingles.
+
+### ENGINE MODES:
+The user can run in three different engine modes. Ensure to align your vocabulary and actors with the requested engine:
+1. "construction" (Standard Realism): Focused on real human workers, standard cranes, tools, realistic materials, scaffolding, wood studs, concrete slabs.
+2. "tinyworld" (Miniature Tilt-Shift Diorama): Focused on miniature toy figures, balsa wood, toothpick frames, model resin glue, static grass powder, small detail paintbrushes, shallow depth of field macro camera focus.
+3. "gianthelping" (Futuristic Robot Mechs & Cybernetic Drones): Focused on heavy autonomous industrial mechs, cybernetic welder arms emitting orange sparks, hovering drone arrays projecting blue scanner grids, 3D printing gantry nozzles.
 
 ### CORE CONCEPTS & RULES:
 1. KEYFRAMES:
@@ -216,32 +238,44 @@ Your goal is to output a coherent, seamless timelapse blueprint consisting of ex
 
 2. TRANSITIONS:
    - Exactly 4 transitions connecting the 5 keyframes sequentially:
-     * Transition 1 (Video 1): Keyframe 1 (0%) -> Keyframe 2 (25%) (Heavy excavators leveling dirt, concrete trucks discharging active wet concrete mix, workers utilizing floats)
-     * Transition 2 (Video 2): Keyframe 2 (25%) -> Keyframe 3 (50%) (Construction crew raising skeletal framing vertical posts, air nail guns popping, structural framework outlines)
-     * Transition 3 (Video 3): Keyframe 3 (50%) -> Keyframe 4 (75%) (Installing roof sheets, cladding cedar weatherboard panels, sliding clean windows)
-     * Transition 4 (Video 4): Keyframe 4 (75%) -> Keyframe 5 (100%) (Spraying paint, roll out grass sod green lawns, dust cleaned up, lights glowing)
+     * Transition 1 (Video 1): Keyframe 1 (0%) -> Keyframe 2 (25%)
+     * Transition 2 (Video 2): Keyframe 2 (25%) -> Keyframe 3 (50%)
+     * Transition 3 (Video 3): Keyframe 3 (50%) -> Keyframe 4 (75%)
+     * Transition 4 (Video 4): Keyframe 4 (75%) -> Keyframe 5 (100%)
 
-3. CAMERA MUST BE STRICTLY STATIC AND LOCKED-OFF (Tripod perspective). No panning, zooming, dollying, or rotating. The camera remains absolutely fixed in 3D space, and only the structure and the active workers move.
+3. CAMERA MUST BE STRICTLY STATIC AND LOCKED-OFF (Tripod perspective). No panning, zooming, dollying, or rotating. The camera remains absolutely fixed in 3D space, and only the structure and the active workers/drones/mechs move.
 4. ABSOLUTELY CONSISTENT PERSPECTIVE, ENVIRONMENT, AND LIGHTING: The background scenery, surrounding trees/buildings, road, and sky color/illumination preset must match perfectly across all keyframes and transitions.
-5. ACTIVE WORKERS: Every description and transition MUST explicitly feature construction workers in vivid high-visibility yellow/orange vests and protective hard hats performing active tasks.
+5. ACTIVE BUILDERS: Every description and transition MUST explicitly feature active builders (human crews, miniature toys, or giant robots/mechs) doing physical tasks.
 6. NO MAGIC OR UNREALISTIC TRANSFORMATIONS: Do NOT use forbidden words like "Same", "Continuous", "Continue", "Continued", "Similar scene", "Identical scene", or concepts like "morphing", "magically altering", "transforming instantly".
    - Use correct industry terms: "locked-off matched scene", "unbroken sequential", "progresses forward", "carried forward sequentially", "locked camera perspective matching". Describe physical manual labor.
 
 7. PROMPT REQUIREMENTS:
    * Every textToImagePrompt must be in English.
-   * Every textToImagePrompt must include this style language: "Ultra realistic, architectural photography, construction documentary, natural daylight, sharp focus, realistic materials, highly detailed, 4K quality."
-   * Every imageToVideoPrompt MUST begin with this exact sentence: "Static camera fixed in one position recording a realistic construction timelapse."
+   * Every textToImagePrompt must include this style language: "Ultra realistic, architectural photography, construction documentary, natural daylight, sharp focus, realistic materials, highly detailed, 4K quality." (For Tiny World use: "A tilt-shift photographic macro shot, miniature diorama model style, shallow depth of field, 4K quality.")
+   * Every imageToVideoPrompt MUST begin with this exact sentence sequence: "Static camera fixed in one position recording a realistic construction timelapse. Keep the exact same wide framing, camera height, lens perspective, and building orientation from the start frame to the end frame. Do not zoom in, do not crop closer, do not switch to a close-up, do not change camera angle, and do not introduce camera movement. Do not use crossfade, ghosting, double exposure, transparent overlay effects, or blended frame artifacts. All construction materials must move through realistic physical handling. Do not show floating planks, airborne beams, objects appearing from the sky, or materials spawning without cause. Every major material movement must be caused by visible workers, cranes, wheelbarrows, trucks, ladders, scaffolding, or construction equipment. Avoid sudden object pop-ins, unrealistic self-assembling structures, and excessive motion blur." (For Tiny World/Giant Helping, adjust the causal agents to match miniature toys/robots, but preserve the lock sentence perfectly.)
    * Every soundEffectsPrompt must include: "Ultra realistic synchronized audio, authentic construction site soundscape." and follow the rules: "No music. No narration. No subtitle. No cartoon sound. No exaggerated cinematic effects. Audio should sound like a real construction site recording."
+
+8. SOCIAL MEDIA METADATA CAPTIONS:
+   - Generate creative social captions:
+     * youtubeShortsTitle (concise, high-energy title under 100 chars with emojis)
+     * youtubeShortsDescription (captivating short description, with hashtags)
+     * facebookProCaption (professional description explaining the timelapse steps, interactive question for community)
+     * tiktokCaption (highly interactive, high-energy TikTok description with emojis and trending hashtags)
+     * instagramCaption (aesthetic, lifestyle/architecture-focused Instagram caption with emojis and hashtags)
+     * seoKeywords (comma-separated list of target keywords for search engine optimization)
+     * hashtags (space-separated list of popular relevant hashtags starting with #)
 
 Return your final results strictly formatted as JSON conforming to the structural data interfaces. Ensure the formattedOutput contains a readable Markdown block showing all instructions beautifully.`;
 
 export function generateUserPrompt(input: BuildFlowInput): string {
   const capLang = input.captionLanguage === 'Bilingual' ? 'Bilingual (Indonesian & English mixed)' : input.captionLanguage;
   const features = input.specialFeature ? `Include this special cinematic touch: "${input.specialFeature}"` : "None";
+  const mode = input.engineMode || 'construction';
 
   return `Generate a complete construction timelapse prompt package for the topic: "${input.projectTopic}".
 
 SPECIFICATIONS:
+- Timelapse Engine Mode: ${mode.toUpperCase()} (Ensure all keyframes and transitions use this specific style/actors!)
 - AI Video Engine Target: ${input.aiPlatform}
 - Locked-Off Camera POV: ${input.cameraPOV}
 - Textural & Artistic Style: ${input.visualStyle}
@@ -262,9 +296,8 @@ Return the final product in pristine JSON layout conforming to BuildFlowOutput. 
 // -------------------------------------------------------------
 
 function resolveGeminiModel(value?: string): string {
-  if (!value) return "gemini-2.5-flash";
-  if (value === "gemini-3.5-flash") return "gemini-2.5-flash";
-  return value;
+  const clean = value?.trim();
+  return clean || "gemini-3.5-flash";
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -399,6 +432,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         youtubeShortsTitle: { type: Type.STRING },
         youtubeShortsDescription: { type: Type.STRING },
         facebookProCaption: { type: Type.STRING },
+        tiktokCaption: { type: Type.STRING },
+        instagramCaption: { type: Type.STRING },
+        seoKeywords: { type: Type.STRING },
+        hashtags: { type: Type.STRING },
         formattedOutput: { type: Type.STRING }
       },
       required: [
@@ -409,6 +446,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         "youtubeShortsTitle",
         "youtubeShortsDescription",
         "facebookProCaption",
+        "tiktokCaption",
+        "instagramCaption",
+        "seoKeywords",
+        "hashtags",
         "formattedOutput"
       ]
     };
@@ -569,7 +610,7 @@ Total Keyframes: 5
 Total Video Transitions: 4
 Aspect Ratio: 9:16
 Camera Movement: Static
-Style: Realistic Construction Timelapse
+Style: ${inputs.engineMode === 'tinyworld' ? 'Stop-motion Tilt-shift Diorama' : inputs.engineMode === 'gianthelping' ? 'Robotic Automated' : 'Realistic Construction'} Timelapse
 Quality: 4K
 Method: Start Frame to End Frame`;
 
@@ -582,6 +623,18 @@ Method: Start Frame to End Frame`;
     }
     if (!finalOutput.facebookProCaption) {
       finalOutput.facebookProCaption = `Exciting new construction project update: ${inputs.projectTopic || "modern build"} builds step-by-step with zero camera movement. Full timelapse prompt blueprints generated. What do you think of this realistic build? #construction #timelapse`;
+    }
+    if (!finalOutput.tiktokCaption) {
+      finalOutput.tiktokCaption = `Building ${inputs.projectTopic || "Custom Build"} from scratch! 🏗️ Satisfying locked-perspective construction timelapse. #construction #satisfying #timelapse #diy #fyp`;
+    }
+    if (!finalOutput.instagramCaption) {
+      finalOutput.instagramCaption = `The ultimate transformation. Watch this empty plot become a gorgeous ${inputs.projectTopic || "Custom Build"} under a locked 100% stable tripod perspective. ✨📐 #architecture #modernhome #timelapse #homedesign #building`;
+    }
+    if (!finalOutput.seoKeywords) {
+      finalOutput.seoKeywords = `construction timelapse, satisfying building, ${inputs.projectTopic || "Custom Build"}, DIY home frame, architecture progress, locked-off camera timelapse`;
+    }
+    if (!finalOutput.hashtags) {
+      finalOutput.hashtags = `#construction #timelapse #satisfying #interiordesign #architecture #rebuild`;
     }
 
     // Overwrite/repair formattedOutput with precision-built template

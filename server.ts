@@ -18,10 +18,7 @@ async function startServer() {
 
   // GET /api/generate Route (Diagnostics)
   app.get("/api/generate", (req, res) => {
-    let modelName = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-    if (modelName === "gemini-3.5-flash") {
-      modelName = "gemini-2.5-flash";
-    }
+    const modelName = process.env.GEMINI_MODEL || "gemini-3.5-flash";
     res.json({
       ok: true,
       route: "/api/generate",
@@ -114,10 +111,7 @@ async function startServer() {
       };
 
       // Call generative model (configurable via GEMINI_MODEL environment variable)
-      let modelName = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-      if (modelName === "gemini-3.5-flash") {
-        modelName = "gemini-2.5-flash";
-      }
+      const modelName = process.env.GEMINI_MODEL || "gemini-3.5-flash";
       const geminiResponse = await ai.models.generateContent({
         model: modelName,
         contents: userPrompt,

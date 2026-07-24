@@ -14,7 +14,7 @@ BuildFlow AI is a high-performance full-stack application. It can be deployed ac
 BuildFlow AI is fully compatible with **Vercel Serverless Functions**. All endpoints are declared under the `/api` directory using edge-ready Node.js APIs to prevent any 404 router issues:
 - **Set Environment Variables on Vercel Dashboard:**
   - `GEMINI_API_KEY`: *(Required for live generation)*
-  - `GEMINI_MODEL`: `gemini-2.5-flash` or `gemini-1.5-pro`
+  - `GEMINI_MODEL`: `gemini-3.5-flash` (Recommended), `gemini-flash-latest` (Alternative), or another model. Note: `gemini-2.5-flash` may be unavailable to new users, so do not use it as default.
 - **Verification Links on Vercel:**
   - Health check: `https://your-domain.vercel.app/api/health` (returns `{ "ok": true, "service": "BuildFlow AI", "mode": "vercel-function" }`)
   - Live AI packaging: `https://your-domain.vercel.app/api/generate` (handles POST requests safely)
