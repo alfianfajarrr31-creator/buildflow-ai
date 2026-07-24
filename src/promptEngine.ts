@@ -281,7 +281,7 @@ Your goal is to output a highly coherent, seamless timelapse blueprint consistin
 The user can run in three different engine modes. Ensure to align your vocabulary and actors with the requested engine:
 1. "construction" (Standard Realism): Focused on real human workers, standard cranes, tools, realistic materials, scaffolding, wood studs, concrete slabs.
 2. "tinyworld" (Miniature Tilt-Shift Diorama): Focused on miniature toy figures, balsa wood, toothpick frames, model resin glue, static grass powder, small detail paintbrushes, shallow depth of field macro camera focus.
-3. "gianthelping" (Futuristic Robot Mechs & Cybernetic Drones): Focused on heavy autonomous industrial mechs, cybernetic welder arms emitting orange sparks, hovering drone arrays projecting blue scanner grids, 3D printing gantry nozzles.
+3. "gianthelping" (Giant Helping Hand): Focused on a giant-sized, hyper-realistic, anatomically detailed real human hand assisting a team of microscopic, miniature 1:87 scale construction workers. Details perfect spatial scale contrast, gentle and emotional cooperation, physical touch/friction, real skin-to-object physics, and zero surreal morphing artifacts.
 
 ### CORE CONCEPTS & RULES:
 1. KEYFRAMES:

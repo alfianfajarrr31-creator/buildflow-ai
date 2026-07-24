@@ -96,6 +96,10 @@ async function startServer() {
           youtubeShortsTitle: { type: Type.STRING },
           youtubeShortsDescription: { type: Type.STRING },
           facebookProCaption: { type: Type.STRING },
+          tiktokCaption: { type: Type.STRING },
+          instagramCaption: { type: Type.STRING },
+          seoKeywords: { type: Type.STRING },
+          hashtags: { type: Type.STRING },
           formattedOutput: { type: Type.STRING }
         },
         required: [
@@ -106,6 +110,10 @@ async function startServer() {
           "youtubeShortsTitle",
           "youtubeShortsDescription",
           "facebookProCaption",
+          "tiktokCaption",
+          "instagramCaption",
+          "seoKeywords",
+          "hashtags",
           "formattedOutput"
         ]
       };

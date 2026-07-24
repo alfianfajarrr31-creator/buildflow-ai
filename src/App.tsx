@@ -1,4 +1,4 @@
-import { useState, FormEvent } from 'react';
+import { useState, FormEvent, useEffect, useRef } from 'react';
 import { 
   Building2, 
   ChevronRight, 
@@ -70,15 +70,70 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<'all' | 'raw' | 'image' | 'video' | 'audio'>('all');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Utility to handle clip copy
+  // References to track running intervals/timeouts and component mount status
+  const generationIntervalRef = useRef<any>(null);
+  const offlineTimeoutRef = useRef<any>(null);
+  const isMountedRef = useRef<boolean>(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (generationIntervalRef.current) clearInterval(generationIntervalRef.current);
+      if (offlineTimeoutRef.current) clearInterval(offlineTimeoutRef.current);
+    };
+  }, []);
+
+  // Resilient fallback clipboard copy (essential for sandboxed iframe environments)
+  const copyToClipboardFallback = (text: string): boolean => {
+    const textArea = document.createElement("textarea");
+    textArea.value = text;
+    // Keep fixed off-screen position to prevent scrolling or focusing issues
+    textArea.style.position = "fixed";
+    textArea.style.top = "0";
+    textArea.style.left = "0";
+    textArea.style.opacity = "0";
+    document.body.appendChild(textArea);
+    textArea.focus();
+    textArea.select();
+    let success = false;
+    try {
+      success = document.execCommand("copy");
+    } catch (err) {
+      console.warn("Resilient copy fallback failed:", err);
+    }
+    document.body.removeChild(textArea);
+    return success;
+  };
+
+  // Utility to handle clip copy with robust fallback methods
   const handleCopyToClipboard = (text: string, id: string) => {
-    // Clean any accidentally embedded forbidden words just in case
     const safeText = cleanForbiddenWords(text);
-    navigator.clipboard.writeText(safeText);
-    setCopiedStates(prev => ({ ...prev, [id]: true }));
-    setTimeout(() => {
-      setCopiedStates(prev => ({ ...prev, [id]: false }));
-    }, 1500);
+    
+    const triggerCopiedLabel = () => {
+      if (!isMountedRef.current) return;
+      setCopiedStates(prev => ({ ...prev, [id]: true }));
+      setTimeout(() => {
+        if (isMountedRef.current) {
+          setCopiedStates(prev => ({ ...prev, [id]: false }));
+        }
+      }, 1500);
+    };
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(safeText)
+        .then(() => {
+          triggerCopiedLabel();
+        })
+        .catch((err) => {
+          console.warn("Clipboard API failed, running fallback copy method:", err);
+          const success = copyToClipboardFallback(safeText);
+          if (success) triggerCopiedLabel();
+        });
+    } else {
+      const success = copyToClipboardFallback(safeText);
+      if (success) triggerCopiedLabel();
+    }
   };
 
   // Helper to generate key-specific toast tracking
@@ -86,6 +141,9 @@ export default function App() {
 
   // Local Offline/Mock Generator when Live API falls back or fails
   const runMockGenerator = () => {
+    if (offlineTimeoutRef.current) clearInterval(offlineTimeoutRef.current);
+    if (generationIntervalRef.current) clearInterval(generationIntervalRef.current);
+
     setErrorMsg(null);
     setIsGenerating(true);
     setGenerationStep('🏗️ Initializing offline prompt builder...');
@@ -97,10 +155,10 @@ export default function App() {
       '🎨 Applying stop-motion speed frames...',
       '📦 Assembling miniature blueprint models and prompts...'
     ] : mode === 'gianthelping' ? [
-      '🤖 Calibrating heavy architectural robotic mechs (Giant Helping)...',
-      '🛸 Deploying autonomous assembly hover-drones...',
-      '⚡ Activating futuristic 3D structural print rigs...',
-      '🛠️ Formulating cybernetic timelapse instructions...'
+      '🤝 Establishing hand-to-worker cooperation scale (Giant Helping)...',
+      '🖐️ Calibrating giant hand anatomical detail textures...',
+      '📏 Simulating physical contact and scale friction...',
+      '🛠️ Formulating giant assisting timelapse instructions...'
     ] : [
       '🏗️ Clearing terrain & laying out safety grids (Offline mode)...',
       '🚜 Excavating foundations at fixed focal point...',
@@ -112,12 +170,12 @@ export default function App() {
     let currentStepIndex = 0;
     setGenerationStep(steps[0]);
 
-    const stepInterval = setInterval(() => {
+    offlineTimeoutRef.current = setInterval(() => {
       currentStepIndex++;
       if (currentStepIndex < steps.length) {
         setGenerationStep(steps[currentStepIndex]);
       } else {
-        clearInterval(stepInterval);
+        if (offlineTimeoutRef.current) clearInterval(offlineTimeoutRef.current);
 
         const customOutput = getMockOutput(mode, inputs);
         setOutput(customOutput);
@@ -135,10 +193,20 @@ export default function App() {
       return;
     }
     
-    if (presetOption === 'Others' && !customTopic.trim()) {
-      setErrorMsg("Please write your custom construction idea.");
-      return;
+    if (presetOption === 'Others') {
+      const trimmed = customTopic.trim();
+      if (!trimmed) {
+        setErrorMsg("Please write your custom construction idea.");
+        return;
+      }
+      if (trimmed.length < 4) {
+        setErrorMsg("Please write a descriptive custom idea of at least 4 characters.");
+        return;
+      }
     }
+
+    if (offlineTimeoutRef.current) clearInterval(offlineTimeoutRef.current);
+    if (generationIntervalRef.current) clearInterval(generationIntervalRef.current);
 
     setIsGenerating(true);
     setErrorMsg(null);
@@ -152,10 +220,10 @@ export default function App() {
       "🧸 Generating stop-motion keyframe stages...",
       "✨ Polishing diorama timelapse details..."
     ] : mode === 'gianthelping' ? [
-      "🤖 Booting heavy machine automated control systems...",
-      "📡 Uploading futuristic construct blueprints to Gemini...",
-      "⚡ Constructing robotic assembly keyframe sequences...",
-      "✨ Assembling titan-scale tech overlays..."
+      "🤝 Preparing micro-scale cooperation mechanics...",
+      "📡 Dispatching hand anatomical textures to Gemini...",
+      "🖐️ Balancing giant fingers with 1:87 scale workers...",
+      "✨ Calibrating high-fidelity contact friction models..."
     ] : [
       "🏗️ Analyzing site layout parameters...",
       "📡 Contacting Gemini Live Builder Server...",
@@ -164,7 +232,7 @@ export default function App() {
       "✨ Assembling social captions and polishing codeboxes..."
     ];
     let stepIdx = 0;
-    const interval = setInterval(() => {
+    generationIntervalRef.current = setInterval(() => {
       if (stepIdx < steps.length - 1) {
         stepIdx++;
         setGenerationStep(steps[stepIdx]);
@@ -180,7 +248,7 @@ export default function App() {
         body: JSON.stringify(inputs)
       });
 
-      clearInterval(interval);
+      if (generationIntervalRef.current) clearInterval(generationIntervalRef.current);
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
@@ -204,7 +272,9 @@ export default function App() {
       console.error(err);
       setErrorMsg(err.message || "Could not successfully generate prompt package from API.");
     } finally {
-      clearInterval(interval);
+      if (generationIntervalRef.current) {
+        clearInterval(generationIntervalRef.current);
+      }
       setIsGenerating(false);
     }
   };
@@ -282,7 +352,7 @@ export default function App() {
                   {[
                     { id: 'construction', label: 'Construction', desc: 'Realistic standard' },
                     { id: 'tinyworld', label: 'Tiny World', desc: 'Miniature diorama' },
-                    { id: 'gianthelping', label: 'Giant Helping', desc: 'Sci-fi mechs & tech' }
+                    { id: 'gianthelping', label: 'Giant Helping', desc: 'Giant hand & micro crew' }
                   ].map((mode) => (
                     <button
                       key={mode.id}
@@ -503,7 +573,7 @@ export default function App() {
                 <button
                   type="submit"
                   disabled={isGenerating}
-                  className={`w-full py-3 px-4 font-bold text-sm tracking-wider uppercase rounded flex items-center justify-center gap-2 shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-orange-500 ${
+                  className={`w-full py-3 px-6 font-bold text-sm tracking-wider uppercase rounded flex items-center justify-center gap-2 shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-orange-500 ${
                     isGenerating 
                       ? 'bg-neutral-200 text-neutral-500 border border-neutral-300 cursor-not-allowed' 
                       : 'bg-orange-500 hover:bg-orange-600 text-white border-b-2 border-orange-700 scale-[1.01]'
@@ -559,15 +629,15 @@ export default function App() {
                 </div>
                 <div className="flex gap-2.5 pl-8">
                   <button
-                    onClick={runMockGenerator}
-                    className="text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 px-3.5 py-1.5 rounded transition-all flex items-center gap-1.5 shadow-sm"
+                     onClick={runMockGenerator}
+                     className="text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 py-1.5 px-3 rounded transition-all flex items-center gap-1.5 shadow-sm"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>Run Local Offline Builder</span>
                   </button>
                   <button
                     onClick={() => setErrorMsg(null)}
-                    className="text-xs font-semibold text-rose-700 hover:text-rose-900 px-3 py-1.5 rounded border border-rose-200 hover:bg-rose-100/50 transition-all"
+                    className="text-xs font-semibold text-rose-700 hover:text-rose-900 py-1.5 px-3 rounded border border-rose-200 hover:bg-rose-100/50 transition-all"
                   >
                     Dismiss
                   </button>
@@ -605,7 +675,7 @@ export default function App() {
                         projectTopic: inputs.projectTopic || 'A custom modular beach house cabin'
                       }));
                     }}
-                    className="text-xs text-orange-500 hover:text-orange-600 font-bold border border-orange-200 hover:border-orange-300 bg-orange-50/50 px-3 py-1.5 rounded transition-all flex items-center gap-1.5"
+                    className="text-xs text-orange-500 hover:text-orange-600 font-bold border border-orange-200 hover:border-orange-300 bg-orange-50/50 py-1.5 px-3 rounded transition-all flex items-center gap-1.5"
                   >
                     <span>Load Current Engine Demo</span>
                     <ChevronRight className="w-3.5 h-3.5" />
@@ -622,7 +692,7 @@ export default function App() {
                       }
                       runMockGenerator();
                     }}
-                    className="text-xs text-neutral-600 hover:text-neutral-700 font-semibold border border-neutral-200 bg-white px-3 py-1.5 rounded transition-all flex items-center gap-1.5"
+                    className="text-xs text-neutral-600 hover:text-neutral-700 font-semibold border border-neutral-200 bg-white py-1.5 px-3 rounded transition-all flex items-center gap-1.5"
                   >
                     <span>Instant Offline Generator</span>
                     <Sparkles className="w-3 h-3 text-orange-500" />
@@ -690,7 +760,7 @@ export default function App() {
                     </div>
                     <button
                       onClick={() => handleCopyToClipboard(output.klingSettings, 'flags')}
-                      className="text-[11px] font-bold text-neutral-600 hover:text-orange-500 transition-colors uppercase font-mono border border-neutral-200 hover:border-neutral-300 rounded px-2.5 py-1 flex items-center justify-center gap-1 shadow-sm bg-neutral-50"
+                      className="text-[11px] font-bold text-neutral-600 hover:text-orange-500 transition-colors uppercase font-mono border border-neutral-200 hover:border-neutral-300 rounded py-1.5 px-3 flex items-center justify-center gap-1 shadow-sm bg-neutral-50"
                     >
                       {copiedStates['flags'] ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
                       <span>{getCopyLabel('flags')}</span>
@@ -705,14 +775,14 @@ export default function App() {
                     <div className="flex gap-2 w-full sm:w-auto">
                       <button
                         onClick={copyAllOutput}
-                        className="flex-1 sm:flex-initial text-xs font-bold text-neutral-700 bg-white hover:bg-neutral-50 border border-neutral-300 rounded-lg px-3.5 py-2 flex items-center justify-center gap-1.5 transition-colors shadow-xs"
+                        className="flex-1 sm:flex-initial text-xs font-bold text-neutral-700 bg-white hover:bg-neutral-50 border border-neutral-300 rounded-lg py-2 px-4 flex items-center justify-center gap-1.5 transition-colors shadow-xs"
                       >
                         {copiedStates['copy-all'] ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-neutral-500" />}
                         <span>{copiedStates['copy-all'] ? 'All Copied!' : 'Copy All Output'}</span>
                       </button>
                       <button
                         onClick={exportToMarkdown}
-                        className="flex-1 sm:flex-initial text-xs font-bold text-white bg-orange-500 hover:bg-orange-600 border border-orange-600 rounded-lg px-3.5 py-2 flex items-center justify-center gap-1.5 transition-colors shadow-xs hover:shadow"
+                        className="flex-1 sm:flex-initial text-xs font-bold text-white bg-orange-500 hover:bg-orange-600 border border-orange-600 rounded-lg py-2 px-4 flex items-center justify-center gap-1.5 transition-colors shadow-xs hover:shadow"
                       >
                         <Download className="w-3.5 h-3.5 text-white/90" />
                         <span>Export as Markdown (.md)</span>
@@ -759,7 +829,7 @@ export default function App() {
                       </div>
                       <button
                         onClick={copyAllOutput}
-                        className="text-xs font-bold text-white bg-orange-500 hover:bg-orange-600 border border-orange-600 rounded-lg px-3.5 py-2 flex items-center justify-center gap-1.5 transition-colors shadow-xs"
+                        className="text-xs font-bold text-white bg-orange-500 hover:bg-orange-600 border border-orange-600 rounded-lg py-2 px-4 flex items-center justify-center gap-1.5 transition-colors shadow-xs"
                       >
                         {copiedStates['copy-all'] ? <Check className="w-3.5 h-3.5 text-white" /> : <Copy className="w-3.5 h-3.5 text-white/95" />}
                         <span>{copiedStates['copy-all'] ? 'All Copied!' : 'Copy Full Final Output'}</span>
@@ -822,7 +892,7 @@ export default function App() {
                               />
                               <button
                                 onClick={() => handleCopyToClipboard(kf.textToImagePrompt, `kf-${idx}`)}
-                                className="absolute right-2.5 top-2.5 bg-neutral-800 text-neutral-300 hover:text-white px-2.5 py-1.5 rounded border border-neutral-700 text-xs font-mono hover:bg-neutral-700 transition-colors flex items-center gap-1.5 shadow"
+                                className="absolute right-2.5 top-2.5 bg-neutral-800 text-neutral-300 hover:text-white py-1.5 px-3 rounded border border-neutral-700 text-xs font-mono hover:bg-neutral-700 transition-colors flex items-center gap-1.5 shadow"
                               >
                                 {copiedStates[`kf-${idx}`] ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
                                 <span>{getCopyLabel(`kf-${idx}`)}</span>
@@ -883,7 +953,7 @@ export default function App() {
                                   />
                                   <button
                                     onClick={() => handleCopyToClipboard(t.imageToVideoPrompt, `i2v-${idx}`)}
-                                    className="absolute right-2.5 top-2.5 bg-neutral-800 text-neutral-300 hover:text-white px-2.5 py-1.5 rounded border border-neutral-700 text-xs font-mono hover:bg-neutral-700 transition-colors flex items-center gap-1.5 shadow"
+                                    className="absolute right-2.5 top-2.5 bg-neutral-800 text-neutral-300 hover:text-white py-1.5 px-3 rounded border border-neutral-700 text-xs font-mono hover:bg-neutral-700 transition-colors flex items-center gap-1.5 shadow"
                                   >
                                     {copiedStates[`i2v-${idx}`] ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
                                     <span>{getCopyLabel(`i2v-${idx}`)}</span>
@@ -910,7 +980,7 @@ export default function App() {
                                   />
                                   <button
                                     onClick={() => handleCopyToClipboard(t.soundEffectsPrompt, `sfx-${idx}`)}
-                                    className="absolute right-2.5 top-2.5 bg-neutral-800 text-neutral-300 hover:text-white px-2.5 py-1.5 rounded border border-neutral-700 text-xs font-mono hover:bg-neutral-700 transition-colors flex items-center gap-1.5 shadow"
+                                    className="absolute right-2.5 top-2.5 bg-neutral-800 text-neutral-300 hover:text-white py-1.5 px-3 rounded border border-neutral-700 text-xs font-mono hover:bg-neutral-700 transition-colors flex items-center gap-1.5 shadow"
                                   >
                                     {copiedStates[`sfx-${idx}`] ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
                                     <span>{getCopyLabel(`sfx-${idx}`)}</span>
@@ -946,7 +1016,7 @@ export default function App() {
                         </span>
                         <button
                           onClick={() => handleCopyToClipboard(output.youtubeShortsTitle, 'shortsTitle')}
-                          className="text-[11px] font-bold text-neutral-600 hover:text-orange-500 transition-all font-mono border border-neutral-200 bg-white px-2.5 py-1 rounded shadow-xs"
+                          className="text-[11px] font-bold text-neutral-600 hover:text-orange-500 transition-all font-mono border border-neutral-200 bg-white py-1 px-2 rounded shadow-xs"
                         >
                           {copiedStates['shortsTitle'] ? 'Copied' : 'Copy'}
                         </button>
@@ -965,7 +1035,7 @@ export default function App() {
                         </span>
                         <button
                           onClick={() => handleCopyToClipboard(output.youtubeShortsDescription, 'shortsDesc')}
-                          className="text-[11px] font-bold text-neutral-600 hover:text-orange-500 transition-all font-mono border border-neutral-200 bg-white px-2.5 py-1 rounded shadow-xs"
+                          className="text-[11px] font-bold text-neutral-600 hover:text-orange-500 transition-all font-mono border border-neutral-200 bg-white py-1 px-2 rounded shadow-xs"
                         >
                           {copiedStates['shortsDesc'] ? 'Copied' : 'Copy'}
                         </button>
@@ -984,7 +1054,7 @@ export default function App() {
                         </span>
                         <button
                           onClick={() => handleCopyToClipboard(output.facebookProCaption, 'fb')}
-                          className="text-[11px] font-bold text-neutral-600 hover:text-orange-500 transition-all font-mono border border-neutral-200 bg-white px-2.5 py-1 rounded shadow-xs"
+                          className="text-[11px] font-bold text-neutral-600 hover:text-orange-500 transition-all font-mono border border-neutral-200 bg-white py-1 px-2 rounded shadow-xs"
                         >
                           {copiedStates['fb'] ? 'Copied' : 'Copy'}
                         </button>
@@ -1003,7 +1073,7 @@ export default function App() {
                         </span>
                         <button
                           onClick={() => handleCopyToClipboard(output.tiktokCaption || '', 'tiktok')}
-                          className="text-[11px] font-bold text-neutral-600 hover:text-orange-500 transition-all font-mono border border-neutral-200 bg-white px-2.5 py-1 rounded shadow-xs"
+                          className="text-[11px] font-bold text-neutral-600 hover:text-orange-500 transition-all font-mono border border-neutral-200 bg-white py-1 px-2 rounded shadow-xs"
                         >
                           {copiedStates['tiktok'] ? 'Copied' : 'Copy'}
                         </button>
@@ -1022,7 +1092,7 @@ export default function App() {
                         </span>
                         <button
                           onClick={() => handleCopyToClipboard(output.instagramCaption || '', 'insta')}
-                          className="text-[11px] font-bold text-neutral-600 hover:text-orange-500 transition-all font-mono border border-neutral-200 bg-white px-2.5 py-1 rounded shadow-xs"
+                          className="text-[11px] font-bold text-neutral-600 hover:text-orange-500 transition-all font-mono border border-neutral-200 bg-white py-1 px-2 rounded shadow-xs"
                         >
                           {copiedStates['insta'] ? 'Copied' : 'Copy'}
                         </button>
@@ -1041,7 +1111,7 @@ export default function App() {
                         </span>
                         <button
                           onClick={() => handleCopyToClipboard(`${output.seoKeywords || ''}\n\n${output.hashtags || ''}`, 'seo')}
-                          className="text-[11px] font-bold text-neutral-600 hover:text-orange-500 transition-all font-mono border border-neutral-200 bg-white px-2.5 py-1 rounded shadow-xs"
+                          className="text-[11px] font-bold text-neutral-600 hover:text-orange-500 transition-all font-mono border border-neutral-200 bg-white py-1 px-2 rounded shadow-xs"
                         >
                           {copiedStates['seo'] ? 'Copied' : 'Copy'}
                         </button>
