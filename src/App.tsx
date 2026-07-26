@@ -27,24 +27,69 @@ import {
   formatBuildFlowOutput,
   limitToMaxChars,
 } from './promptEngine';
+import { constructionConfig } from './config/constructionConfig';
+import { tinyWorldConfig } from './config/tinyWorldConfig';
+import { giantHelpingConfig } from './config/giantHelpingConfig';
 
 export default function App() {
-  // 1. Core input states with compliant MVP default values
-  const [inputs, setInputs] = useState<BuildFlowInput>({
-    projectTopic: '',
-    aiPlatform: 'Kling AI / Veo 3',
-    cameraPOV: 'Front view',
-    visualStyle: 'Ultra realistic construction documentary',
-    environment: 'Urban neighborhood',
-    lightingPreset: 'Natural Daylight',
-    specialFeature: '',
-    captionLanguage: 'English',
-    engineMode: 'construction'
+  // 1. Core input states with compliant MVP default values matching first preset's defaults
+  const [inputs, setInputs] = useState<BuildFlowInput>(() => {
+    const initialPreset = constructionConfig.presets[0];
+    return {
+      projectTopic: initialPreset.value,
+      aiPlatform: 'Kling AI / Veo 3',
+      cameraPOV: initialPreset.defaults?.cameraPOV || constructionConfig.cameraViews[0].value,
+      visualStyle: initialPreset.defaults?.visualStyle || constructionConfig.cameraTypes[0].value,
+      environment: initialPreset.defaults?.environment || constructionConfig.locations[0].value,
+      lightingPreset: initialPreset.defaults?.lightingPreset || constructionConfig.field6Options[0].value,
+      timeOfDay: initialPreset.defaults?.timeOfDay || constructionConfig.field7Options[0].value,
+      specialFeature: '',
+      captionLanguage: 'English',
+      engineMode: 'construction'
+    };
   });
 
   // Preset tracking states
-  const [presetOption, setPresetOption] = useState<string>('');
+  const [presetOption, setPresetOption] = useState<string>(constructionConfig.presets[0].value);
   const [customTopic, setCustomTopic] = useState<string>('');
+
+  const getConfigByMode = (mode?: string) => {
+    switch (mode) {
+      case 'tinyworld':
+        return tinyWorldConfig;
+      case 'gianthelping':
+        return giantHelpingConfig;
+      case 'construction':
+      default:
+        return constructionConfig;
+    }
+  };
+
+  const currentConfig = getConfigByMode(inputs.engineMode);
+
+  // Track previous engine mode to detect change transitions
+  const prevEngineModeRef = useRef<string>('construction');
+
+  useEffect(() => {
+    if (prevEngineModeRef.current !== inputs.engineMode) {
+      prevEngineModeRef.current = inputs.engineMode || 'construction';
+      const config = getConfigByMode(inputs.engineMode);
+      const defaultPresetValue = config.presets[0]?.value || '';
+      const presetObj = config.presets.find(p => p.value === defaultPresetValue);
+      
+      setPresetOption(defaultPresetValue);
+      setCustomTopic('');
+      setInputs(prev => ({
+        ...prev,
+        projectTopic: defaultPresetValue,
+        cameraPOV: presetObj?.defaults?.cameraPOV || config.cameraViews[0]?.value || '',
+        visualStyle: presetObj?.defaults?.visualStyle || config.cameraTypes[0]?.value || '',
+        environment: presetObj?.defaults?.environment || config.locations[0]?.value || '',
+        lightingPreset: presetObj?.defaults?.lightingPreset || config.field6Options[0]?.value || '',
+        timeOfDay: presetObj?.defaults?.timeOfDay || config.field7Options[0]?.value || ''
+      }));
+    }
+  }, [inputs.engineMode]);
 
   const handlePresetChange = (val: string) => {
     setPresetOption(val);
@@ -53,7 +98,20 @@ export default function App() {
     } else if (val === 'Others') {
       setInputs(prev => ({ ...prev, projectTopic: customTopic }));
     } else {
-      setInputs(prev => ({ ...prev, projectTopic: val }));
+      const selectedPreset = currentConfig.presets.find(p => p.value === val);
+      if (selectedPreset && selectedPreset.defaults) {
+        setInputs(prev => ({
+          ...prev,
+          projectTopic: val,
+          cameraPOV: selectedPreset.defaults.cameraPOV,
+          visualStyle: selectedPreset.defaults.visualStyle,
+          environment: selectedPreset.defaults.environment,
+          lightingPreset: selectedPreset.defaults.lightingPreset,
+          timeOfDay: selectedPreset.defaults.timeOfDay || prev.timeOfDay
+        }));
+      } else {
+        setInputs(prev => ({ ...prev, projectTopic: val }));
+      }
     }
   };
 
@@ -390,43 +448,22 @@ export default function App() {
                   required
                 >
                   <option value="">-- Select project topic --</option>
-                  <option value="Abandoned house renovation into a luxury two-story home with mini waterfall">
-                    Abandoned house renovation into a luxury two-story home with mini waterfall
-                  </option>
-                  <option value="Empty land transformed into a modern Japanese-style house with flower garden and gazebo">
-                    Empty land transformed into a modern Japanese-style house with flower garden and gazebo
-                  </option>
-                  <option value="Old warehouse renovation into a modern loft house">
-                    Old warehouse renovation into a modern loft house
-                  </option>
-                  <option value="Small alley abandoned house rebuilt into a simple two-story family home">
-                    Small alley abandoned house rebuilt into a simple two-story family home
-                  </option>
-                  <option value="Forest land construction into a wooden cabin with outdoor deck">
-                    Forest land construction into a wooden cabin with outdoor deck
-                  </option>
-                  <option value="Beachside empty lot transformed into a minimalist villa with pool">
-                    Beachside empty lot transformed into a minimalist villa with pool
-                  </option>
-                  <option value="Old rooftop renovation into a small urban garden cafe">
-                    Old rooftop renovation into a small urban garden cafe
-                  </option>
-                  <option value="Damaged school building renovated into a modern community library">
-                    Damaged school building renovated into a modern community library
-                  </option>
-                  <option value="Empty desert land transformed into a luxury glass house">
-                    Empty desert land transformed into a luxury glass house
-                  </option>
-                  <option value="Old concrete house renovated into a warm Japandi home">
-                    Old concrete house renovated into a warm Japandi home
-                  </option>
+                  {currentConfig.presets.map((p) => (
+                    <option key={p.value} value={p.value}>
+                      {p.label}
+                    </option>
+                  ))}
                   <option value="Others">Others / Custom Idea</option>
                 </select>
 
                 {presetOption === 'Others' && (
                   <div className="mt-3.5 space-y-1.5 animate-fadeIn">
                     <label className="block text-[11px] font-bold text-neutral-500 uppercase tracking-wider" id="custom-topic-label">
-                      Describe Custom Construction Idea *
+                      {inputs.engineMode === 'tinyworld' 
+                        ? 'Describe Custom Diorama Idea *' 
+                        : inputs.engineMode === 'gianthelping' 
+                        ? 'Describe Custom Assistance Idea *' 
+                        : 'Describe Custom Construction Idea *'}
                     </label>
                     <textarea
                       id="custom-topic-input"
@@ -434,7 +471,11 @@ export default function App() {
                       onChange={e => handleCustomTopicChange(e.target.value)}
                       rows={3}
                       className="w-full px-3 py-2 border border-neutral-300 rounded cursor-text focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 text-sm transition-colors text-neutral-800"
-                      placeholder="Example: Renovating an old gas station into a futuristic roadside cafe"
+                      placeholder={inputs.engineMode === 'tinyworld' 
+                        ? 'Example: A tiny magical potion brewery inside an antique glass bottle' 
+                        : inputs.engineMode === 'gianthelping' 
+                        ? 'Example: A giant hand carefully soldering a hair-thin wire on a green microchip' 
+                        : 'Example: Renovating an old gas station into a futuristic roadside cafe'}
                       required
                     />
                   </div>
@@ -471,10 +512,11 @@ export default function App() {
                     onChange={e => setInputs({...inputs, cameraPOV: e.target.value})}
                     className="w-full px-2 py-1.5 border border-neutral-300 rounded text-xs focus:outline-none focus:border-orange-500"
                   >
-                    <option value="Front view">Front View (Standard)</option>
-                    <option value="Wide aerial view">Wide Aerial View</option>
-                    <option value="Low-angle looking up">Low-Angle looking up</option>
-                    <option value="Distant telephoto shot">Distant Telephoto Angle</option>
+                    {currentConfig.cameraViews.map((v) => (
+                      <option key={v.value} value={v.value}>
+                        {v.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -488,10 +530,11 @@ export default function App() {
                     onChange={e => setInputs({...inputs, visualStyle: e.target.value})}
                     className="w-full px-2 py-1.5 border border-neutral-300 rounded text-xs focus:outline-none focus:border-orange-500"
                   >
-                    <option value="Ultra realistic construction documentary">Documentary (Real)</option>
-                    <option value="Time-lapse photo realism 35mm">35mm DSLR Timelapse</option>
-                    <option value="Cinematic architectural rendering">Architectural Render</option>
-                    <option value="Drone high-speed hyperlapse">Crisp Hyper-lapse</option>
+                    {currentConfig.cameraTypes.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -500,56 +543,84 @@ export default function App() {
                 {/* Feature 5: Environment */}
                 <div>
                   <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5">
-                    5. Environment
+                    5. Location
                   </label>
                   <select 
                     value={inputs.environment}
                     onChange={e => setInputs({...inputs, environment: e.target.value})}
-                    className="w-full px-2 py-1.5 border border-neutral-300 rounded text-xs focus:outline-none focus:border-orange-500"
+                    className="w-full px-2 py-1.5 border border-neutral-300 rounded text-xs focus:outline-none focus:border-orange-500 bg-white"
                   >
-                    <option value="Quiet mountain pine forest">Mountain Pine Forest</option>
-                    <option value="Urban neighborhood street">Urban Neighborhood</option>
-                    <option value="Busy downtown city center">Downtown City Center</option>
-                    <option value="Quiet coastal suburb ocean backdrop">Coastal Suburb Beach</option>
+                    {currentConfig.locations.map((loc) => (
+                      <option key={loc.value} value={loc.value}>
+                        {loc.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
-                {/* Feature 6: Lighting Preset */}
+                {/* Feature 6: Dynamic Weather / Mood / Lighting Style */}
                 <div>
                   <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5">
-                    6. Lighting Preset
+                    6. {currentConfig.field6Label}
                   </label>
                   <select 
                     value={inputs.lightingPreset}
                     onChange={e => setInputs({...inputs, lightingPreset: e.target.value})}
-                    className="w-full px-2 py-1.5 border border-neutral-300 rounded text-xs focus:outline-none focus:border-orange-500"
+                    className="w-full px-2 py-1.5 border border-neutral-300 rounded text-xs focus:outline-none focus:border-orange-500 bg-white"
                   >
-                    <option value="Golden Hour Sunrise">Golden Hour Sunrise</option>
-                    <option value="Natural Daylight">Natural Daylight</option>
-                    <option value="Cinematic Overcast Weather">Overcast Weather</option>
-                    <option value="Late Afternoon Warm Sun">Warm Late Afternoon</option>
+                    {currentConfig.field6Options.map((l) => (
+                      <option key={l.value} value={l.value}>
+                        {l.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
 
-              {/* Feature 7: Special Feature Add-on */}
-              <div>
-                <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5 font-sans">
-                  7. Accent Feature (Optional)
-                </label>
-                <input 
-                  type="text" 
-                  value={inputs.specialFeature}
-                  onChange={e => setInputs({...inputs, specialFeature: e.target.value})}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded focus:outline-none focus:border-orange-500 text-xs"
-                  placeholder="e.g. subtle rain, high-intensity safety sparks, bright fog"
-                />
+              <div className="grid grid-cols-2 gap-4">
+                {/* Feature 7: Dynamic Time of Day / Scale / Hand Character */}
+                <div>
+                  <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5">
+                    7. {currentConfig.field7Label}
+                  </label>
+                  <select 
+                    value={inputs.timeOfDay || ''}
+                    onChange={e => setInputs({...inputs, timeOfDay: e.target.value})}
+                    className="w-full px-2 py-1.5 border border-neutral-300 rounded text-xs focus:outline-none focus:border-orange-500 bg-white"
+                  >
+                    {currentConfig.field7Options.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Feature 8: Special Feature Add-on */}
+                <div>
+                  <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5 font-sans">
+                    8. Accent Feature (Optional)
+                  </label>
+                  <input 
+                    type="text" 
+                    value={inputs.specialFeature || ''}
+                    onChange={e => setInputs({...inputs, specialFeature: e.target.value})}
+                    className="w-full px-3 py-1.5 border border-neutral-300 rounded focus:outline-none focus:border-orange-500 text-xs"
+                    placeholder={
+                      inputs.engineMode === 'tinyworld'
+                        ? "e.g. microscopic solder joints, micro led fibers"
+                        : inputs.engineMode === 'gianthelping'
+                        ? "e.g. gentle thumb pressure, giant finger shadow"
+                        : "e.g. subtle rain, high-intensity safety sparks"
+                    }
+                  />
+                </div>
               </div>
 
-              {/* Feature 8: Caption Language */}
+              {/* Feature 9: Caption Language */}
               <div>
                 <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5">
-                  8. Caption Language Target
+                  9. Caption Language Target
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   {['English', 'Indonesian', 'Bilingual'].map((lang) => (
@@ -559,7 +630,7 @@ export default function App() {
                       onClick={() => setInputs({...inputs, captionLanguage: lang as any})}
                       className={`py-1.5 rounded text-xs font-medium border transition-all ${
                         inputs.captionLanguage === lang 
-                          ? 'border-orange-500 bg-orange-50 text-orange-600' 
+                          ? 'border-orange-500 bg-orange-50 text-orange-600 ring-1 ring-orange-500 font-bold' 
                           : 'border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50'
                       }`}
                     >

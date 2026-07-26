@@ -20,6 +20,7 @@ export interface BuildFlowInput {
   specialFeature?: string; // Optional field for special additions like welding sparks or rain
   captionLanguage: 'English' | 'Indonesian' | 'Bilingual';
   engineMode?: 'construction' | 'tinyworld' | 'gianthelping';
+  timeOfDay?: string; // Secondary context-aware variable (e.g. Time of Day, Miniature Scale, Hand Character)
 }
 
 /**
@@ -339,7 +340,8 @@ SPECIFICATIONS:
 - Locked-Off Camera POV: ${input.cameraPOV}
 - Textural & Artistic Style: ${input.visualStyle}
 - Background Surrounding Environment: ${input.environment}
-- Weather & Ambient Lighting: ${input.lightingPreset}
+- Primary Setting/Lighting Preset: ${input.lightingPreset}
+${input.timeOfDay ? `- Secondary Atmosphere/Scale Variable: ${input.timeOfDay}\n` : ""}
 - Special Features / Accents: ${features}
 - Caption Language: ${capLang}
 
